@@ -44,13 +44,17 @@ function libro_() {
   return SpreadsheetApp.openById(id);
 }
 
+// Las pestañas del CRM llevan prefijo para no chocar con otras de la misma hoja
+const PREFIJO_PESTANA = 'CRM · ';
+const nombrePestana_ = tabla => PREFIJO_PESTANA + tabla;
+
 // Devuelve la pestaña; si no existe la crea con encabezados y formato de texto
 function pestana_(nombre) {
   const libro = libro_();
-  let hoja = libro.getSheetByName(nombre);
+  let hoja = libro.getSheetByName(nombrePestana_(nombre));
   if (!hoja) {
     const columnas = ESQUEMA[nombre];
-    hoja = libro.insertSheet(nombre);
+    hoja = libro.insertSheet(nombrePestana_(nombre));
     hoja.getRange(1, 1, 1, columnas.length).setValues([columnas]).setFontWeight('bold');
     hoja.getRange(1, 1, hoja.getMaxRows(), columnas.length).setNumberFormat('@');
     hoja.setFrozenRows(1);

@@ -42,8 +42,8 @@ const DATOS_MIGRACION = ${JSON.stringify(datos)};
 function migrarDatosIniciales() {
   const libro = libro_();
   const conDatos = Object.keys(DATOS_MIGRACION)
-    .filter(p => p !== 'Usuarios' && libro.getSheetByName(p) && libro.getSheetByName(p).getLastRow() > 1);
-  if (conDatos.length) throw new Error('La hoja ya tiene datos en: ' + conDatos.join(', ') + '. No se migró nada.');
+    .filter(p => p !== 'Usuarios' && libro.getSheetByName(nombrePestana_(p)) && libro.getSheetByName(nombrePestana_(p)).getLastRow() > 1);
+  if (conDatos.length) throw new Error('La hoja ya tiene datos en: ' + conDatos.map(nombrePestana_).join(', ') + '. No se migró nada.');
   Object.keys(DATOS_MIGRACION).forEach(pestana => {
     const hoja = pestana_(pestana);
     const columnas = ESQUEMA[pestana];

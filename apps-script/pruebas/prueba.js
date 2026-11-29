@@ -20,9 +20,19 @@ const falla = (fn, texto) => assert.throws(fn, e => String(e.message).includes(t
 
 // --- Migración y lectura ---
 
+// La hoja ya tenía pestañas propias con nombres parecidos: el CRM no debe tocarlas
+const ajena = app.contexto.SpreadsheetApp.getActive().insertSheet('Vacantes');
+ajena.appendRow(['Columna propia', 'Otra']);
+ajena.appendRow(['dato existente', 123]);
+
 app.comoUsuario(ADMIN);
 app.llamar('migrarDatosIniciales');
 let todo = copia(app.llamar('cargarTodo'));
+
+prueba('las pestañas que ya existían en la hoja quedan intactas', () => {
+  assert.deepEqual(ajena.filas, [['Columna propia', 'Otra'], ['dato existente', 123]]);
+  assert.ok(app.hojas.has('CRM · Vacantes') && app.hojas.get('CRM · Vacantes').getLastRow() > 1, 'el CRM usa su propia pestaña');
+});
 
 prueba('la migración trae los mismos registros que la versión local', () => {
   assert.equal(todo.vacantes.length, local.prepare('SELECT COUNT(*) n FROM vacantes').get().n);
