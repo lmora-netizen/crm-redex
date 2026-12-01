@@ -1,6 +1,8 @@
 // Capa de datos: cada tabla es una pestaña de la hoja ligada al proyecto.
 // La fila 1 tiene los encabezados; cada registro tiene un `id` numérico
 // (Onboarding usa `asignacion_id`).
+// Las cargas únicas (migración, reemplazos masivos) van en archivos temporales,
+// fuera de Git, que se ejecutan una vez desde el editor y se quitan del proyecto.
 
 const ZONA = 'America/Mexico_City';
 
