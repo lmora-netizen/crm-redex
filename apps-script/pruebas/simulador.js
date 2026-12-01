@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function crearHoja(nombre) {
+function crearHoja(nombre, hojas) {
   const filas = [];
   const ancho = () => filas.reduce((m, f) => Math.max(m, f.length), 0);
   const ultimaFila = () => {
@@ -30,7 +30,7 @@ function crearHoja(nombre) {
     setNumberFormat() { return this; },
     setFontWeight() { return this; },
   });
-  return {
+  const hoja = {
     nombre,
     filas,
     getName: () => nombre,
@@ -41,8 +41,23 @@ function crearHoja(nombre) {
     getDataRange: () => rango(1, 1, Math.max(1, ultimaFila()), Math.max(1, ancho())),
     appendRow(valores) { filas.splice(ultimaFila(), 0, valores.slice()); },
     deleteRow(n) { filas.splice(n - 1, 1); },
+    deleteRows(n, cuantas) { filas.splice(n - 1, cuantas); },
     setFrozenRows() {},
+    copyTo() {
+      const copia = crearHoja(`Copia de ${nombre}`, hojas);
+      filas.forEach(f => copia.filas.push(f.slice()));
+      hojas.set(copia.nombre, copia);
+      return copia;
+    },
+    setName(nuevo) {
+      hojas.delete(hoja.nombre);
+      hoja.nombre = nuevo;
+      hojas.set(nuevo, hoja);
+      return hoja;
+    },
   };
+  hoja.getName = () => hoja.nombre;
+  return hoja;
 }
 
 function formatear(fecha, zona, formato) {
@@ -58,7 +73,7 @@ function crearEntorno({ duenio }) {
   const sesion = { correo: duenio };
   const libro = {
     getSheetByName: n => hojas.get(n) || null,
-    insertSheet: n => { const h = crearHoja(n); hojas.set(n, h); return h; },
+    insertSheet: n => { const h = crearHoja(n, hojas); hojas.set(n, h); return h; },
   };
   const contexto = {
     console,
