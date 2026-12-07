@@ -16,7 +16,7 @@ const ESQUEMA = {
     'fecha_arranque', 'inicio_inmediato', 'fecha_termino', 'notas', 'seguimiento', 'solicitud_usuario', 'usuario_activo',
     'capacitacion_lp', 'capacitacion_conciliacion', 'creado_en'],
   Proveedores: ['id', 'vacante_id', 'reclutador_id', 'proveedor', 'unidades', 'fecha_disponibilidad', 'estado', 'notas',
-    'actualizado_en', 'creado_en', 'fecha_operativo'],
+    'actualizado_en', 'creado_en', 'fecha_operativo', 'fecha_baja'],
   Etapas: ['id', 'asignacion_id', 'etapa', 'desde', 'hasta'],
   Onboarding: ['asignacion_id', 'fecha_ingreso', 's1_rendimiento', 's1_calificacion', 's1_comentario',
     's2_rendimiento', 's2_calificacion', 's2_comentario'],
@@ -24,6 +24,11 @@ const ESQUEMA = {
   Bitacora: ['id', 'fecha', 'usuario', 'tipo', 'vacante_id', 'asignacion_id', 'reclutador_id', 'descripcion',
     'estado_anterior', 'estado_nuevo'],
   Usuarios: ['id', 'correo', 'nombre', 'rol', 'reclutador_id', 'activo', 'ultimo_acceso'],
+  // Proveedores dados de baja desde Onboarding. Guarda una copia de sus datos
+  // (razón social, zona, vehículo) para que el registro no cambie después.
+  Bajas: ['id', 'asignacion_id', 'proveedor', 'cliente', 'localidad', 'tipo_vehiculo', 'reclutador_id', 'unidades',
+    'motivo', 'detalle', 'fecha_baja', 'facturacion_pendiente', 'estatus', 'resolucion', 'nota_cierre',
+    'creado_en', 'cerrado_en'],
 };
 
 const LLAVE = { Onboarding: 'asignacion_id' };
@@ -31,12 +36,13 @@ const LLAVE = { Onboarding: 'asignacion_id' };
 // Columnas que se leen como número; el resto se lee como texto
 const NUMERICAS = new Set(['id', 'cliente_id', 'localidad_id', 'tipo_vehiculo_id', 'reclutador_id', 'vacante_id',
   'asignacion_id', 'cantidad', 'tentativo', 'cerrados', 'tarifa_min', 'tarifa_max', 'dias_operacion', 'inicio_inmediato',
-  'unidades', 's1_rendimiento', 's1_calificacion', 's2_rendimiento', 's2_calificacion', 'activo']);
+  'unidades', 's1_rendimiento', 's1_calificacion', 's2_rendimiento', 's2_calificacion', 'activo', 'facturacion_pendiente']);
 
 // Columnas con fecha y hora (las demás fechas se guardan como AAAA-MM-DD)
-const CON_HORA = new Set(['creado_en', 'actualizado_en', 'desde', 'hasta', 'fecha', 'ultimo_acceso']);
+const CON_HORA = new Set(['creado_en', 'actualizado_en', 'desde', 'hasta', 'fecha', 'ultimo_acceso', 'cerrado_en']);
 
 let cache_ = {};
+let columnasRevisadas_ = {};
 
 function libro_() {
   const activo = SpreadsheetApp.getActive();
@@ -60,7 +66,17 @@ function pestana_(nombre) {
     hoja.getRange(1, 1, 1, columnas.length).setValues([columnas]).setFontWeight('bold');
     hoja.getRange(1, 1, hoja.getMaxRows(), columnas.length).setNumberFormat('@');
     hoja.setFrozenRows(1);
+  } else if (!columnasRevisadas_[nombre]) {
+    // Una pestaña creada con una versión anterior recibe al final las columnas nuevas
+    const actuales = hoja.getRange(1, 1, 1, Math.max(1, hoja.getLastColumn())).getValues()[0].map(String);
+    const faltan = ESQUEMA[nombre].filter(c => !actuales.includes(c));
+    if (faltan.length) {
+      const desde = actuales.filter(Boolean).length + 1;
+      hoja.getRange(1, desde, 1, faltan.length).setValues([faltan]).setFontWeight('bold');
+      hoja.getRange(1, desde, hoja.getMaxRows(), faltan.length).setNumberFormat('@');
+    }
   }
+  columnasRevisadas_[nombre] = true;
   return hoja;
 }
 
