@@ -154,6 +154,41 @@ prueba('los prospectos sin vacante se crean y se borran', () => {
   app.llamar('borrarProspecto', p.id);
 });
 
+// --- Bajas de proveedor ---
+
+prueba('dar de baja libera las unidades y saca al proveedor de Onboarding', () => {
+  const t = copia(app.llamar('cargarTodo'));
+  const o = t.onboarding[0];
+  const a = t.asignaciones.find(x => x.id === o.asignacion_id);
+  const vAntes = t.vacantes.find(v => v.id === a.vacante_id);
+  falla(() => app.llamar('darDeBaja', o.asignacion_id, { motivo: 'Otro', fecha_baja: '2026-12-07' }), 'Detalle es obligatorio');
+  falla(() => app.llamar('darDeBaja', o.asignacion_id, { motivo: 'Inventado', fecha_baja: '2026-12-07' }), 'Motivo inválido');
+  const b = copia(app.llamar('darDeBaja', o.asignacion_id, { motivo: 'Bajo rendimiento', detalle: '60% de cumplimiento', fecha_baja: '2026-12-07', facturacion_pendiente: '12500.50' }));
+  assert.deepEqual([b.estatus, b.proveedor, b.localidad, b.tipo_vehiculo, b.facturacion_pendiente], ['Pendiente', a.proveedor, a.localidad, a.tipo_vehiculo, 12500.5]);
+  const despues = copia(app.llamar('cargarTodo'));
+  assert.equal(despues.vacantes.find(v => v.id === a.vacante_id).cerrados, vAntes.cerrados - a.unidades);
+  assert.ok(!despues.onboarding.some(x => x.asignacion_id === a.id), 'sale de onboarding');
+  assert.ok(!despues.asignaciones.some(x => x.id === a.id), 'sale de etapas de contratación');
+  assert.equal(despues.bajas.length, 1);
+  falla(() => app.llamar('darDeBaja', o.asignacion_id, { motivo: 'Bajo rendimiento', fecha_baja: '2026-12-07' }), 'ya está dado de baja');
+
+  falla(() => app.llamar('cerrarBaja', b.id, {}), 'Indica cómo se cerró');
+  const cerrada = copia(app.llamar('cerrarBaja', b.id, { resolucion: 'Pago retenido', nota_cierre: 'Se retuvo la última quincena', facturacion_pendiente: '0' }));
+  assert.deepEqual([cerrada.estatus, cerrada.resolucion, cerrada.facturacion_pendiente], ['Cerrado', 'Pago retenido', 0]);
+  const reabierta = copia(app.llamar('reabrirBaja', b.id));
+  assert.deepEqual([reabierta.estatus, reabierta.resolucion], ['Pendiente', null]);
+  const editada = copia(app.llamar('guardarBaja', b.id, { motivo: 'Incumplimiento operativo', fecha_baja: '2026-12-06', facturacion_pendiente: 800 }));
+  assert.deepEqual([editada.motivo, editada.fecha_baja, editada.facturacion_pendiente], ['Incumplimiento operativo', '2026-12-06', 800]);
+});
+
+prueba('una pestaña creada antes recibe sola la columna de baja', () => {
+  const otra = crearEntorno({ duenio: ADMIN });
+  const vieja = otra.contexto.SpreadsheetApp.getActive().insertSheet('CRM · Proveedores');
+  vieja.appendRow(['id', 'vacante_id', 'reclutador_id', 'proveedor', 'unidades', 'fecha_disponibilidad', 'estado', 'notas', 'actualizado_en', 'creado_en', 'fecha_operativo']);
+  otra.llamar('cargarTodo');
+  assert.equal(vieja.filas[0][11], 'fecha_baja');
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });
