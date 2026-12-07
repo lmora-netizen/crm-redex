@@ -29,7 +29,7 @@ const ICONO = {
 };
 
 const ROLES = { admin: 'Administrador', reclutador: 'Reclutador' };
-const VISTAS = ['indicadores', 'tablero', 'pipeline', 'onboarding', 'catalogos', 'usuarios'];
+const VISTAS = ['indicadores', 'tablero', 'pipeline', 'onboarding', 'bajas', 'catalogos', 'usuarios'];
 
 const datos = {
   usuario: null,
@@ -37,6 +37,8 @@ const datos = {
   vista: 'indicadores',
   etapas: [],
   prospectos: [],
+  bajas: [],
+  filtrosBajas: { estatus: '', motivo: '', zona: '' },
   agruparTablero: true,
   vistaPipeline: 'reclutador',
   cat: { clientes: [], localidades: [], 'tipos-vehiculo': [], reclutadores: [] },
@@ -131,7 +133,7 @@ async function cargar() {
   const todo = await servidor('cargarTodo');
   datos.usuario = todo.usuario;
   Object.assign(datos.cat, { clientes: todo.clientes, localidades: todo.localidades, 'tipos-vehiculo': todo.tiposVehiculo, reclutadores: todo.reclutadores });
-  Object.assign(datos, { vacantes: todo.vacantes, asignaciones: todo.asignaciones, onboarding: todo.onboarding, usuarios: todo.usuarios, etapas: todo.etapas, prospectos: todo.prospectos });
+  Object.assign(datos, { vacantes: todo.vacantes, asignaciones: todo.asignaciones, onboarding: todo.onboarding, usuarios: todo.usuarios, etapas: todo.etapas, prospectos: todo.prospectos, bajas: todo.bajas });
   render();
 }
 
@@ -140,7 +142,9 @@ function render() {
   $$('#pestanas [data-solo-admin]').forEach(b => { b.hidden = !esAdmin(); });
   $$('#pestanas button').forEach(b => b.classList.toggle('activo', b.dataset.vista === datos.vista));
   renderUsuarioActual();
-  const vistas = { indicadores: renderIndicadores, tablero: renderTablero, pipeline: renderPipeline, onboarding: renderOnboarding, catalogos: renderCatalogos, usuarios: renderUsuarios };
+  const pendientesBaja = datos.bajas.filter(b => b.estatus === 'Pendiente').length;
+  $('[data-vista="bajas"]').innerHTML = `Bajas de proveedor${pendientesBaja ? ` <span class="cuenta-pestana">${pendientesBaja}</span>` : ''}`;
+  const vistas = { indicadores: renderIndicadores, tablero: renderTablero, pipeline: renderPipeline, onboarding: renderOnboarding, bajas: renderBajas, catalogos: renderCatalogos, usuarios: renderUsuarios };
   vistas[datos.vista]($('#vista'));
 }
 
@@ -1032,6 +1036,7 @@ function renderOnboarding(el) {
                   <span class="meta">${esc(o.tipo_vehiculo)} · ${plural(o.unidades, 'unidad', 'unidades')}</span>
                   <span class="meta">Reclutador: ${esc(o.reclutador)}</span>
                   <label class="mini"><span>Fecha de ingreso</span><input type="date" name="fecha_ingreso" value="${o.fecha_ingreso}" required></label>
+                  <button type="button" class="btn sm boton-baja" data-accion="baja" data-id="${o.asignacion_id}">Dar de baja</button>
                 </td>
                 <td>${celdaSemana(o, 1)}</td>
                 <td>${celdaSemana(o, 2)}</td>
@@ -1042,6 +1047,8 @@ function renderOnboarding(el) {
     </section>`;
 
   el.onclick = e => {
+    const baja = e.target.closest('[data-accion="baja"]');
+    if (baja) return formBaja(datos.onboarding.find(o => o.asignacion_id === Number(baja.dataset.id)));
     const c = e.target.closest('[data-vacante]');
     if (c) verVacante(Number(c.dataset.vacante));
   };
@@ -1068,6 +1075,155 @@ function renderOnboarding(el) {
       aviso(`Onboarding de ${o.proveedor} guardado`);
     } catch (err) {
       aviso(err.message, true);
+    }
+  };
+}
+
+// --- Bajas de proveedor ---
+
+const MOTIVOS_BAJA = ['Bajo rendimiento', 'Incumplimiento operativo', 'Documentación / legal', 'Renuncia del proveedor', 'Otro'];
+const RESOLUCIONES_BAJA = ['Liquidado', 'Pago retenido'];
+
+// Alta desde Onboarding (o) o edición de una baja existente (b)
+function formBaja(o, b) {
+  const quien = b || o;
+  abrirFormulario({
+    titulo: b ? `Editar baja · ${b.proveedor}` : `Dar de baja · ${o.proveedor}`,
+    valores: b || { fecha_baja: hoy(), facturacion_pendiente: 0 },
+    campos: [
+      { seccion: `${quien.cliente} · ${quien.localidad} · ${quien.tipo_vehiculo} · ${plural(quien.unidades, 'unidad', 'unidades')}` },
+      { name: 'motivo', label: 'Motivo', type: 'select', required: true, opciones: MOTIVOS_BAJA.map(m => ({ value: m, label: m })) },
+      { name: 'fecha_baja', label: 'Fecha de baja', type: 'date', required: true },
+      { name: 'facturacion_pendiente', label: 'Facturación pendiente ($)', type: 'number', min: 0, step: '0.01' },
+      { name: 'detalle', label: 'Detalle: qué detonó la baja (obligatorio si el motivo es «Otro»)', type: 'textarea', ancho: true },
+    ],
+    guardar: d => b ? servidor('guardarBaja', b.id, d) : servidor('darDeBaja', o.asignacion_id, d),
+    exito: b ? 'Baja actualizada' : `${o.proveedor} pasó a Bajas y sus unidades se liberaron en la vacante`,
+  });
+}
+
+function formCierreBaja(b) {
+  abrirFormulario({
+    titulo: `Cerrar baja · ${b.proveedor}`,
+    valores: { facturacion_pendiente: b.facturacion_pendiente },
+    campos: [
+      { name: 'resolucion', label: '¿Cómo se cerró?', type: 'select', required: true, opciones: RESOLUCIONES_BAJA.map(r => ({ value: r, label: r })) },
+      { name: 'facturacion_pendiente', label: 'Facturación pendiente final ($)', type: 'number', min: 0, step: '0.01' },
+      { name: 'nota_cierre', label: 'Nota', type: 'textarea', ancho: true },
+    ],
+    guardar: d => servidor('cerrarBaja', b.id, d),
+    exito: `Baja de ${b.proveedor} cerrada`,
+  });
+}
+
+function conteoPor(lista, clave) {
+  const mapa = new Map();
+  lista.forEach(b => mapa.set(b[clave], (mapa.get(b[clave]) || 0) + 1));
+  return [...mapa.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+// Barras que también filtran: un clic en «Bajo rendimiento» muestra solo esas bajas
+function barrasFiltro(pares, filtro) {
+  const f = datos.filtrosBajas;
+  const tope = Math.max(1, ...pares.map(p => p[1]));
+  return pares.map(([nombre, n]) => `
+    <button type="button" class="avance-fila barra-filtro ${f[filtro] === nombre ? 'activa' : ''}" data-filtro-baja="${filtro}" data-valor="${esc(nombre)}"
+      data-tip="${esc(nombre)}: ${plural(n, 'baja', 'bajas')} · clic para filtrar">
+      <span class="avance-nombre">${esc(nombre)}</span>
+      <span class="avance-pista sin-pista"><i style="width:${n / tope * 100}%"></i></span>
+      <span class="avance-valor"><b>${n}</b></span>
+    </button>`).join('') || '<p class="vacio">Sin bajas todavía.</p>';
+}
+
+function tarjetaBaja(b) {
+  const cerrada = b.estatus === 'Cerrado';
+  const abierta = !cerrada && b.fecha_baja ? diasEntre(b.fecha_baja, hoy()) : null;
+  return `
+    <article class="baja ${cerrada ? 'cerrada' : 'pendiente'}">
+      <header>
+        <strong>${esc(b.proveedor)}</strong>
+        <span class="chip ${cerrada ? 'ok' : 'aviso'}">${cerrada ? `Cerrado · ${esc(b.resolucion || '')}` : 'Pendiente'}</span>
+      </header>
+      <div class="baja-datos">
+        <div><span>Motivo</span><b>${esc(b.motivo)}</b></div>
+        <div><span>Zona</span><b>${esc(b.localidad)}</b><small>${esc(b.cliente)}</small></div>
+        <div><span>Tipo de vehículo</span><b>${esc(b.tipo_vehiculo)}</b><small>${plural(b.unidades || 0, 'unidad', 'unidades')}</small></div>
+        <div><span>Facturación pendiente</span><b class="${!cerrada && b.facturacion_pendiente > 0 ? 'txt-alerta' : ''}">${dinero(b.facturacion_pendiente || 0)}</b></div>
+      </div>
+      ${b.detalle ? `<p class="baja-detalle">${esc(b.detalle)}</p>` : ''}
+      ${cerrada && b.nota_cierre ? `<p class="baja-detalle nota-cierre">${esc(b.nota_cierre)}</p>` : ''}
+      <footer>
+        <span class="meta">Baja ${fmt(b.fecha_baja)} · ${esc(b.reclutador || '—')}${abierta !== null ? ` · <b>abierta hace ${plural(abierta, 'día', 'días')}</b>` : ''}${cerrada && b.cerrado_en ? ` · cerrada ${fmt(b.cerrado_en.slice(0, 10))}` : ''}</span>
+        <span class="acciones-fila">
+          ${cerrada
+            ? `<button class="btn sm" data-accion="reabrir-baja" data-id="${b.id}">Reabrir</button>`
+            : `<button class="btn sm primario" data-accion="cerrar-baja" data-id="${b.id}">Cerrar</button>`}
+          <button class="icono" data-accion="editar-baja" data-id="${b.id}" title="Editar">${ICONO.editar}</button>
+        </span>
+      </footer>
+    </article>`;
+}
+
+function renderBajas(el) {
+  const f = datos.filtrosBajas;
+  const todas = datos.bajas;
+  const pendientes = todas.filter(b => b.estatus === 'Pendiente');
+  const cerradas = todas.filter(b => b.estatus === 'Cerrado');
+  const porEstatus = todas.filter(b => !f.estatus || b.estatus === f.estatus);
+  const lista = porEstatus.filter(b => (!f.motivo || b.motivo === f.motivo) && (!f.zona || b.localidad === f.zona));
+  const factPendiente = sumar(pendientes, 'facturacion_pendiente');
+  const segmento = (valor, texto, n) => `<button data-estatus-baja="${valor}" class="${f.estatus === valor ? 'activo' : ''}">${texto} <span class="cuenta">${n}</span></button>`;
+
+  el.innerHTML = `
+    ${kpis([
+      ['Bajas registradas', todas.length, plural(sumar(todas, 'unidades'), 'unidad liberada', 'unidades liberadas')],
+      ['Pendientes por cerrar', pendientes.length, pendientes.length ? 'falta liquidar o retener pago' : 'todo al día', pendientes.length ? 'rojo' : 'verde'],
+      ['Cerradas', cerradas.length, `${cerradas.filter(b => b.resolucion === 'Liquidado').length} liquidadas · ${cerradas.filter(b => b.resolucion === 'Pago retenido').length} con pago retenido`, 'verde'],
+      ['Facturación pendiente', dinero(factPendiente), 'de las bajas pendientes', factPendiente ? 'ambar' : ''],
+    ])}
+    <section class="panel">
+      <div class="panel-cab">
+        <div>
+          <h2>Bajas de proveedor</h2>
+          <p class="sub">Se registran desde Onboarding con «Dar de baja». Pendiente: falta algo por cerrar. Cerrado: ya se liquidó o se retuvo el pago.</p>
+        </div>
+        <div class="segmentado" role="group" aria-label="Estatus">
+          ${segmento('', 'Todas', todas.length)}${segmento('Pendiente', 'Pendientes', pendientes.length)}${segmento('Cerrado', 'Cerradas', cerradas.length)}
+        </div>
+      </div>
+      <div class="rejilla-graficas bajas-graficas">
+        <div><h3 class="titulo-mini">Por motivo</h3><div class="avance-lista">${barrasFiltro(conteoPor(porEstatus, 'motivo'), 'motivo')}</div></div>
+        <div><h3 class="titulo-mini">Por zona</h3><div class="avance-lista">${barrasFiltro(conteoPor(porEstatus, 'localidad'), 'zona')}</div></div>
+      </div>
+      ${f.motivo || f.zona ? `
+        <div class="filtros-activos">
+          ${f.motivo ? `<button class="chip marca" data-quitar="motivo">Motivo: ${esc(f.motivo)} ×</button>` : ''}
+          ${f.zona ? `<button class="chip marca" data-quitar="zona">Zona: ${esc(f.zona)} ×</button>` : ''}
+        </div>` : ''}
+      <div class="bajas">
+        ${lista.map(tarjetaBaja).join('') || `<p class="vacio">${todas.length ? 'No hay bajas con estos filtros.' : 'Aún no hay bajas. Se registran desde Onboarding con el botón «Dar de baja».'}</p>`}
+      </div>
+    </section>`;
+
+  el.onchange = null;
+  el.onclick = e => {
+    const est = e.target.closest('[data-estatus-baja]');
+    if (est) { f.estatus = est.dataset.estatusBaja; return render(); }
+    const barra = e.target.closest('[data-filtro-baja]');
+    if (barra) {
+      const clave = barra.dataset.filtroBaja;
+      f[clave] = f[clave] === barra.dataset.valor ? '' : barra.dataset.valor;
+      return render();
+    }
+    const quitar = e.target.closest('[data-quitar]');
+    if (quitar) { f[quitar.dataset.quitar] = ''; return render(); }
+    const b = e.target.closest('[data-accion]');
+    if (!b) return;
+    const baja = datos.bajas.find(x => x.id === Number(b.dataset.id));
+    if (b.dataset.accion === 'cerrar-baja') formCierreBaja(baja);
+    if (b.dataset.accion === 'editar-baja') formBaja(null, baja);
+    if (b.dataset.accion === 'reabrir-baja') {
+      servidor('reabrirBaja', baja.id).then(() => cargar()).then(() => aviso(`Baja de ${baja.proveedor} reabierta`)).catch(err => aviso(err.message, true));
     }
   };
 }
