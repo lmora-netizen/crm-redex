@@ -18,6 +18,7 @@ function cargarTodo() {
     onboarding: vistaOnboarding_(),
     etapas: vistaEtapas_(),
     prospectos: vistaProspectos_(),
+    bajas: vistaBajas_(),
     usuarios: usuario.rol === 'admin' ? vistaUsuarios_() : [],
   };
 }
@@ -259,6 +260,80 @@ function guardarOnboarding(id, b) {
       }
     });
     return o;
+  });
+}
+
+// --- Bajas de proveedor ---
+
+function leerBaja_(b) {
+  if (!MOTIVOS_BAJA.includes(b.motivo)) throw new Error(`Motivo inválido. Usa: ${MOTIVOS_BAJA.join(', ')}`);
+  return {
+    motivo: b.motivo,
+    detalle: texto_(b.detalle, 'Detalle', b.motivo === 'Otro'),
+    fecha_baja: fecha_(b.fecha_baja, 'Fecha de baja', true),
+    facturacion_pendiente: decimal_(b.facturacion_pendiente, 'Facturación pendiente') || 0,
+  };
+}
+
+const bajaPorId_ = id => vistaBajas_().find(b => b.id === Number(id));
+
+// Se da de baja desde Onboarding: guarda una copia de sus datos y libera sus unidades
+function darDeBaja(asignacionId, b) {
+  return conCandado_(() => {
+    const usuario = usuarioActual_();
+    const a = asignacionPorId_(id_(asignacionId));
+    if (!a) throw new Error('Proveedor no encontrado');
+    if (a.fecha_baja) throw new Error(`${a.proveedor} ya está dado de baja`);
+    if (a.estado !== 'Operando') throw new Error('Solo se da de baja a proveedores en Operando');
+    const datos = leerBaja_(b);
+    const nuevo = insertar_('Bajas', Object.assign({}, datos, {
+      asignacion_id: a.id, proveedor: a.proveedor, cliente: a.cliente, localidad: a.localidad,
+      tipo_vehiculo: a.tipo_vehiculo, reclutador_id: a.reclutador_id, unidades: a.unidades,
+      estatus: 'Pendiente', creado_en: ahora_(),
+    }));
+    actualizar_('Proveedores', a.id, { fecha_baja: datos.fecha_baja, actualizado_en: ahora_() });
+    ajustarCerrados_(a.vacante_id, -aporte_(a));
+    registrar_(usuario, 'baja', { vacante_id: a.vacante_id, asignacion_id: a.id, reclutador_id: a.reclutador_id },
+      `Baja de ${a.proveedor} (${a.unidades} u.) en ${a.cliente} · ${a.localidad}: ${datos.motivo}`);
+    return bajaPorId_(nuevo);
+  });
+}
+
+function guardarBaja(id, b) {
+  return conCandado_(() => {
+    usuarioActual_();
+    const actual = bajaPorId_(id_(id));
+    if (!actual) throw new Error('Baja no encontrada');
+    actualizar_('Bajas', actual.id, leerBaja_(b));
+    return bajaPorId_(actual.id);
+  });
+}
+
+// Cerrada = ya se liquidó o se retuvo el pago
+function cerrarBaja(id, b) {
+  return conCandado_(() => {
+    const usuario = usuarioActual_();
+    const actual = bajaPorId_(id_(id));
+    if (!actual) throw new Error('Baja no encontrada');
+    if (!RESOLUCIONES_BAJA.includes(b.resolucion)) throw new Error(`Indica cómo se cerró: ${RESOLUCIONES_BAJA.join(' o ')}`);
+    actualizar_('Bajas', actual.id, {
+      estatus: 'Cerrado', resolucion: b.resolucion, nota_cierre: texto_(b.nota_cierre, 'Nota'),
+      facturacion_pendiente: decimal_(b.facturacion_pendiente, 'Facturación pendiente') ?? actual.facturacion_pendiente,
+      cerrado_en: ahora_(),
+    });
+    registrar_(usuario, 'baja_cerrada', { asignacion_id: actual.asignacion_id, reclutador_id: actual.reclutador_id },
+      `Baja de ${actual.proveedor} cerrada: ${b.resolucion}`);
+    return bajaPorId_(actual.id);
+  });
+}
+
+function reabrirBaja(id) {
+  return conCandado_(() => {
+    usuarioActual_();
+    const actual = bajaPorId_(id_(id));
+    if (!actual) throw new Error('Baja no encontrada');
+    actualizar_('Bajas', actual.id, { estatus: 'Pendiente', resolucion: null, cerrado_en: null });
+    return bajaPorId_(actual.id);
   });
 }
 

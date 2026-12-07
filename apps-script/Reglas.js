@@ -3,6 +3,11 @@
 
 const ESTADOS = ['Contactado', 'Seguimiento documentos', 'Firma de contrato', 'Operando'];
 const ROLES = { admin: 'Administrador', reclutador: 'Reclutador' };
+const MOTIVOS_BAJA = ['Bajo rendimiento', 'Incumplimiento operativo', 'Documentación / legal', 'Renuncia del proveedor', 'Otro'];
+const RESOLUCIONES_BAJA = ['Liquidado', 'Pago retenido'];
+
+// Un proveedor dado de baja ya no cuenta en su vacante, en Etapas ni en Onboarding
+const activo_ = a => !a.fecha_baja;
 
 // --- Validación de entrada ---
 
@@ -113,7 +118,7 @@ function catalogo_(tabla) {
 
 function vistaVacantes_() {
   const clientes = porId_('Clientes'), localidades = porId_('Localidades'), tipos = porId_('TiposVehiculo'), recs = porId_('Reclutadores');
-  const asignaciones = leer_('Proveedores');
+  const asignaciones = leer_('Proveedores').filter(activo_);
   return leer_('Vacantes').map(v => {
     const suyas = asignaciones.filter(a => a.vacante_id === v.id);
     return Object.assign({}, v, {
@@ -151,7 +156,7 @@ function contexto_() {
 
 function vistaAsignaciones_() {
   const ctx = contexto_();
-  return leer_('Proveedores').filter(a => ctx.vacantes.has(a.vacante_id)).map(a => vistaAsignacion_(a, ctx))
+  return leer_('Proveedores').filter(a => activo_(a) && ctx.vacantes.has(a.vacante_id)).map(a => vistaAsignacion_(a, ctx))
     .sort((x, y) => String(y.actualizado_en).localeCompare(String(x.actualizado_en)) || y.id - x.id);
 }
 
@@ -160,7 +165,7 @@ function vistaOnboarding_() {
   const asignaciones = porId_('Proveedores');
   return leer_('Onboarding').map(o => {
     const a = asignaciones.get(o.asignacion_id);
-    if (!a || a.estado !== 'Operando' || !ctx.vacantes.has(a.vacante_id)) return null;
+    if (!a || !activo_(a) || a.estado !== 'Operando' || !ctx.vacantes.has(a.vacante_id)) return null;
     const va = vistaAsignacion_(a, ctx);
     return Object.assign({}, o, {
       proveedor: a.proveedor, unidades: a.unidades, reclutador_id: a.reclutador_id, reclutador: va.reclutador,
@@ -184,6 +189,15 @@ function vistaProspectos_() {
 
 function vistaUsuario_(u) {
   return Object.assign({}, u, { activo: u.activo ? 1 : 0, reclutador: nombreDe_(porId_('Reclutadores'), u.reclutador_id) });
+}
+
+function vistaBajas_() {
+  const recs = porId_('Reclutadores');
+  return leer_('Bajas').map(b => Object.assign({}, b, {
+    reclutador: nombreDe_(recs, b.reclutador_id), facturacion_pendiente: b.facturacion_pendiente || 0,
+  })).sort((x, y) =>
+    (x.estatus === 'Cerrado') - (y.estatus === 'Cerrado') ||
+    String(y.fecha_baja).localeCompare(String(x.fecha_baja)) || y.id - x.id);
 }
 
 function vistaUsuarios_() {
