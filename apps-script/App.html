@@ -145,7 +145,7 @@ function render() {
   renderUsuarioActual();
   const pendientesBaja = datos.bajas.filter(b => b.estatus === 'Pendiente').length;
   $('[data-vista="bajas"]').innerHTML = `Bajas de proveedor${pendientesBaja ? ` <span class="cuenta-pestana">${pendientesBaja}</span>` : ''}`;
-  const vistas = { indicadores: renderIndicadores, tablero: renderTablero, pipeline: renderPipeline, onboarding: renderOnboarding, bajas: renderBajas, catalogos: renderCatalogos, usuarios: renderUsuarios, manual: renderManual };
+  const vistas = { indicadores: renderIndicadores, tablero: renderTablero, resumen: renderResumen, pipeline: renderPipeline, onboarding: renderOnboarding, bajas: renderBajas, catalogos: renderCatalogos, usuarios: renderUsuarios, manual: renderManual };
   vistas[datos.vista]($('#vista'));
 }
 
@@ -663,82 +663,16 @@ function verVacante(id) {
 const vacanteCubierta = v => v.cerrados >= v.cantidad;
 
 // Agrupa vacantes por una clave y suma objetivo y cerrados (los cerrados no pasan del objetivo)
-function sumarPor(lista, clave) {
-  const mapa = new Map();
-  for (const v of lista) {
-    const k = clave(v);
-    const g = mapa.get(k) ?? { nombre: k, objetivo: 0, cerrados: 0, vacantes: 0 };
-    g.objetivo += v.cantidad;
-    g.cerrados += Math.min(v.cerrados, v.cantidad);
-    g.vacantes += 1;
-    mapa.set(k, g);
-  }
-  return [...mapa.values()].sort((a, b) => b.objetivo - a.objetivo);
-}
-
-// Barra de avance: la pista gris es el objetivo y el relleno, lo cerrado
-function barrasAvance(grupos) {
-  return `<div class="avance-lista">${grupos.map(g => {
-    const pct = g.objetivo ? Math.round(g.cerrados / g.objetivo * 100) : 0;
-    return `
-      <div class="avance-fila" data-tip="${esc(g.nombre)}: ${g.cerrados} de ${g.objetivo} unidades cerradas (${pct}%) · ${plural(g.vacantes, 'vacante', 'vacantes')}">
-        <span class="avance-nombre">${esc(g.nombre)}</span>
-        <span class="avance-pista"><i style="width:${pct}%"></i></span>
-        <span class="avance-valor"><b>${g.cerrados}</b> / ${g.objetivo} · ${pct}%</span>
-      </div>`;
-  }).join('')}</div>`;
-}
-
-// Escala secuencial de un solo tono (rojo BDB): más oscuro = más cubierto
-const ESCALA_COBERTURA = ['#fbeceb', '#f4c3bd', '#e98c82', '#d2392d', '#9e2a21'];
-const tonoCobertura = pct => ESCALA_COBERTURA[Math.min(4, Math.floor(pct / 25))];
-
-function matrizCliente(cliente, lista) {
-  const ciudades = [...new Set(lista.map(v => v.localidad))].sort();
-  const tipos = [...new Set(lista.map(v => v.tipo_vehiculo))].sort();
-  const celda = (ciudad, tipo) => {
-    const vs = lista.filter(v => v.localidad === ciudad && v.tipo_vehiculo === tipo);
-    if (!vs.length) return '<td class="celda-vacia"></td>';
-    const objetivo = sumar(vs, 'cantidad');
-    const cerrados = sumar(vs, v => Math.min(v.cerrados, v.cantidad));
-    const pct = Math.round(cerrados / objetivo * 100);
-    const oscuro = pct >= 75;
-    return `<td class="celda" style="background:${tonoCobertura(pct)};color:${oscuro ? '#fff' : 'var(--texto)'}"
-      data-tip="${esc(cliente)} · ${esc(ciudad)} · ${esc(tipo)}: ${cerrados} de ${objetivo} unidades (${pct}%)">${cerrados}/${objetivo}</td>`;
-  };
-  const cubiertas = ciudades.filter(c => lista.filter(v => v.localidad === c).every(vacanteCubierta)).length;
-  return `
-    <section class="panel matriz-panel">
-      <div class="panel-cab">
-        <h2>${esc(cliente)}</h2>
-        <span class="sub">${cubiertas} de ${plural(ciudades.length, 'ciudad cubierta', 'ciudades cubiertas')}</span>
-      </div>
-      <div class="tabla-scroll">
-        <table class="matriz">
-          <thead><tr><th>Ciudad</th>${tipos.map(t => `<th>${esc(t)}</th>`).join('')}</tr></thead>
-          <tbody>${ciudades.map(c => `<tr><th>${esc(c)}</th>${tipos.map(t => celda(c, t)).join('')}</tr>`).join('')}</tbody>
-        </table>
-      </div>
-    </section>`;
-}
 
 function renderIndicadores(el) {
   const todas = datos.vacantes;
   const cubiertas = todas.filter(vacanteCubierta);
-  const objetivo = sumar(todas, 'cantidad');
-  const cerrados = sumar(todas, v => Math.min(v.cerrados, v.cantidad));
-  const ciudades = sumarPor(todas, v => v.localidad);
-  const porEtapa = ESTADOS.map(e => ({ etapa: e, items: datos.asignaciones.filter(a => a.estado === e) }));
-  const maxEtapa = Math.max(1, ...porEtapa.map(e => e.items.length));
-  const clientes = [...new Set(todas.map(v => v.cliente))].sort();
   const programas = datos.programas;
   const conMeta = new Set(programas.map(p => p.cliente_id));
   const sinMeta = todas.filter(v => !conMeta.has(v.cliente_id));
   const meta = sumar(programas, 'meta_total') + sumar(sinMeta, 'cantidad');
   const cubiertos = sumar(programas, 'cubiertos') + sumar(sinMeta, v => Math.min(v.cerrados, v.cantidad));
   const ciudadesMeta = programas.flatMap(p => p.metas);
-  const avanceCliente = programas.map(p => ({ nombre: p.nombre, objetivo: p.meta_total, cerrados: p.cubiertos, vacantes: p.metas.length }))
-    .concat(sumarPor(sinMeta, v => v.cliente));
 
   el.innerHTML = `
     ${kpis([
@@ -746,14 +680,14 @@ function renderIndicadores(el) {
       ['Cubiertos', cubiertos, 'unidades', 'verde'],
       ['Pendientes por reclutar', meta - cubiertos, 'unidades', 'rojo'],
       ['Avance', `${meta ? Math.round(cubiertos / meta * 100) : 0}%`],
-      ['Ciudades cubiertas', programas.length ? `${ciudadesMeta.filter(m => !m.pendiente).length} / ${ciudadesMeta.length}` : `${ciudades.filter(c => c.cerrados >= c.objetivo).length} / ${ciudades.length}`],
+      ['Ciudades cubiertas', `${ciudadesMeta.filter(m => !m.pendiente).length} / ${ciudadesMeta.length}`],
       ['Vacantes activas', todas.length - cubiertas.length, `${cubiertas.length} cubiertas en Onboarding`],
     ])}
-    ${programas.length || esAdmin() ? `
-      <div class="titulo-seccion">
-        <h2>Metas oficiales por cliente</h2>
-        ${esAdmin() ? '<button class="btn sm" data-accion="nuevo-programa">+ Meta oficial</button>' : ''}
-      </div>
+    <div class="titulo-seccion">
+      <h2>Metas oficiales por cliente</h2>
+      ${esAdmin() ? '<button class="btn sm" data-accion="nuevo-programa">+ Meta oficial</button>' : ''}
+    </div>
+    ${programas.length ? `
       <div class="metas-tarjetas">${programas.map(p => `
         <button class="meta-tarjeta" data-accion="ver-meta" data-id="${p.id}">
           <span class="meta-tarjeta-nombre">${esc(p.nombre)}</span>
@@ -761,41 +695,178 @@ function renderIndicadores(el) {
           ${barraMeta(p.avance)}
           <span class="meta-tarjeta-pie">${p.pendientes ? `<b class="txt-alerta">${p.pendientes}</b> pendientes` : '<b class="txt-ok">Meta cubierta</b>'} · ${p.avance}%</span>
         </button>`).join('')}</div>
-      ${programas.map(panelMeta).join('')}` : ''}
-    <div class="rejilla-graficas">
-      <section class="panel">
-        <div class="panel-cab"><div><h2>Avance por cliente</h2><p class="sub">Cubiertos contra la meta oficial (o contra el objetivo de sus vacantes si no tiene meta)</p></div></div>
-        ${barrasAvance(avanceCliente)}
-      </section>
-      <section class="panel">
-        <div class="panel-cab"><div><h2>Avance por tipo de unidad</h2><p class="sub">Unidades cerradas contra el objetivo</p></div></div>
-        ${barrasAvance(sumarPor(todas, v => v.tipo_vehiculo))}
-      </section>
-      <section class="panel">
-        <div class="panel-cab"><div><h2>Proveedores por etapa de contratación</h2><p class="sub">Cuántos proveedores hay en cada etapa</p></div></div>
-        <div class="avance-lista">${porEtapa.map(e => `
-          <div class="avance-fila" data-tip="${e.etapa}: ${plural(e.items.length, 'proveedor', 'proveedores')}, ${sumar(e.items, 'unidades')} unidades">
-            <span class="avance-nombre">${e.etapa}</span>
-            <span class="avance-pista sin-pista"><i style="width:${e.items.length / maxEtapa * 100}%"></i></span>
-            <span class="avance-valor"><b>${e.items.length}</b> · ${sumar(e.items, 'unidades')} u.</span>
-          </div>`).join('')}</div>
-      </section>
-      <section class="panel">
-        <div class="panel-cab"><div><h2>Avance por reclutador</h2><p class="sub">Unidades cerradas contra el objetivo</p></div></div>
-        ${barrasAvance(sumarPor(todas, nombreReclutador))}
-      </section>
-    </div>
-    <div class="titulo-seccion">
-      <h2>Ciudades cubiertas por cliente y tipo de unidad</h2>
-      <div class="leyenda-escala" aria-label="Escala de cobertura">
-        <span>0%</span>${ESCALA_COBERTURA.map(c => `<i style="background:${c}"></i>`).join('')}<span>100%</span>
-        <small>Cada celda: unidades cerradas / objetivo</small>
-      </div>
-    </div>
-    <div class="rejilla-matrices">${clientes.map(c => matrizCliente(c, todas.filter(v => v.cliente === c))).join('')}</div>`;
+      ${programas.map(panelMeta).join('')}` : '<section class="panel"><p class="vacio">Todavía no hay metas oficiales.</p></section>'}`;
 
   el.onchange = null;
   el.onclick = e => { const b = e.target.closest('[data-accion]'); if (b) accionMeta(b); };
+}
+
+// --- Resumen del día ---
+
+const DIAS_SIN_MOVER = 5;
+const fechaMx = desplazamiento => new Date(Date.now() + desplazamiento * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+const fechaLarga = f => { const t = new Date(`${f}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
+const resumenes = new Map();
+
+// Clasifica cada movimiento de la bitácora
+function claseEvento(e) {
+  if ((e.tipo === 'asignacion_creada' || e.tipo === 'cambio_estado') && e.nuevo === 'Operando') return 'cierre';
+  if (e.tipo === 'asignacion_creada') return 'nuevo';
+  if (e.tipo === 'cambio_estado') return ESTADOS.indexOf(e.nuevo) > ESTADOS.indexOf(e.ant) ? 'avance' : 'retroceso';
+  if (e.tipo === 'baja') return 'baja';
+  if (e.tipo === 'baja_cerrada') return 'bajaCerrada';
+  if (e.tipo.startsWith('vacante')) return 'vacante';
+  if (e.tipo === 'prospecto_creado') return 'prospecto';
+  if (e.tipo === 'evaluacion') return 'evaluacion';
+  return 'actualizacion';
+}
+
+const ETIQUETA_EVENTO = {
+  cierre: ['Cierre', 'ok'], nuevo: ['Nuevo', 'info'], avance: ['Avance', 'info'], retroceso: ['Regresó', 'alerta'],
+  baja: ['Baja', 'alerta'], bajaCerrada: ['Baja cerrada', ''], vacante: ['Vacante', ''], prospecto: ['Prospecto', ''], evaluacion: ['Evaluación', ''], actualizacion: ['Actualización', ''],
+};
+
+function cuentaEventos(lista) {
+  const c = { nuevo: 0, avance: 0, retroceso: 0, cierre: 0, unidades: 0, meta: 0, baja: 0, bajaCerrada: 0, vacante: 0, prospecto: 0, evaluacion: 0, actualizacion: 0 };
+  lista.forEach(e => {
+    const k = claseEvento(e);
+    c[k]++;
+    if (k === 'cierre') { c.unidades += e.unidades || 0; if (e.meta) c.meta += e.unidades || 0; }
+  });
+  return c;
+}
+
+// Una frase con lo que hizo el reclutador
+function fraseReclutador(c, lista) {
+  const partes = [];
+  if (c.nuevo) partes.push(`registró ${plural(c.nuevo, 'proveedor nuevo', 'proveedores nuevos')}`);
+  if (c.avance) partes.push(`avanzó ${plural(c.avance, 'proveedor', 'proveedores')} de etapa`);
+  if (c.cierre) {
+    const metas = [...new Set(lista.filter(e => claseEvento(e) === 'cierre' && e.meta).map(e => e.meta))];
+    partes.push(`cerró ${plural(c.cierre, 'proveedor', 'proveedores')} (${plural(c.unidades, 'unidad', 'unidades')})${metas.length ? `, ${c.meta} para la meta de ${metas.join(' y ')}` : ''}`);
+  }
+  if (c.retroceso) partes.push(`regresó ${plural(c.retroceso, 'proveedor', 'proveedores')} de etapa`);
+  if (c.baja) partes.push(`registró ${plural(c.baja, 'baja', 'bajas')}`);
+  if (c.bajaCerrada) partes.push(`cerró ${plural(c.bajaCerrada, 'baja pendiente', 'bajas pendientes')}`);
+  if (c.vacante) partes.push(`movió ${plural(c.vacante, 'vacante', 'vacantes')}`);
+  if (c.prospecto) partes.push(`agregó ${plural(c.prospecto, 'prospecto', 'prospectos')}`);
+  if (c.evaluacion) partes.push(`evaluó ${plural(c.evaluacion, 'proveedor', 'proveedores')} en onboarding`);
+  if (c.actualizacion) partes.push(`actualizó datos de ${plural(c.actualizacion, 'proveedor', 'proveedores')}`);
+  if (!partes.length) return 'Sin actividad registrada en el CRM.';
+  const texto = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0];
+  return texto[0].toUpperCase() + texto.slice(1) + '.';
+}
+
+// Proveedores del reclutador que llevan varios días en la misma etapa (estado de hoy)
+function sinMover(reclutadorId) {
+  const limite = sumarDias(fechaMx(0), -DIAS_SIN_MOVER);
+  return datos.asignaciones
+    .filter(a => a.reclutador_id === reclutadorId && a.estado !== 'Operando' && String(a.etapa_desde || a.creado_en || '').slice(0, 10) <= limite)
+    .map(a => Object.assign({}, a, { dias: diasEntre(String(a.etapa_desde || a.creado_en).slice(0, 10), fechaMx(0)) }))
+    .sort((x, y) => y.dias - x.dias);
+}
+
+function renderResumen(el) {
+  datos.fechaResumen = datos.fechaResumen || fechaMx(-1);
+  const fecha = datos.fechaResumen;
+  const hoy = fechaMx(0);
+  const cab = `
+    <div class="resumen-cab panel">
+      <div>
+        <h2>Resumen del día · <span class="resumen-fecha">${fechaLarga(fecha)}</span></h2>
+        <p class="sub">Lo que cada reclutador registró en el CRM ese día. Se arma con la bitácora: si algo no se capturó, no aparece.</p>
+      </div>
+      <div class="resumen-nav">
+        <button class="btn sm" data-dia="-1">‹ Día anterior</button>
+        <input type="date" data-fecha value="${fecha}" max="${hoy}">
+        <button class="btn sm" data-dia="1" ${fecha >= hoy ? 'disabled' : ''}>Día siguiente ›</button>
+      </div>
+    </div>`;
+
+  const cambiar = f => { datos.fechaResumen = f > hoy ? hoy : f; render(); };
+  el.onclick = e => {
+    const b = e.target.closest('[data-dia]');
+    if (b) cambiar(sumarDias(fecha, Number(b.dataset.dia)));
+  };
+  el.onchange = e => { if (e.target.matches('[data-fecha]') && e.target.value) cambiar(e.target.value); };
+
+  const r = resumenes.get(fecha);
+  if (!r) {
+    el.innerHTML = cab + '<section class="panel"><p class="vacio">Cargando la actividad del día…</p></section>';
+    servidor('resumenDelDia', fecha)
+      .then(res => { resumenes.set(fecha, res); if (datos.vista === 'resumen' && datos.fechaResumen === fecha) render(); })
+      .catch(err => aviso(err.message, true));
+    return;
+  }
+
+  const eventos = r.eventos;
+  const total = cuentaEventos(eventos);
+  const recs = datos.cat.reclutadores.map(rec => {
+    const suyos = eventos.filter(e => e.reclutador_id === rec.id);
+    return { rec, eventos: suyos, c: cuentaEventos(suyos), pendientes: sinMover(rec.id) };
+  }).sort((a, b) => b.eventos.length - a.eventos.length || String(a.rec.nombre).localeCompare(String(b.rec.nombre), 'es'));
+  const activos = recs.filter(x => x.eventos.length);
+  const inactivos = recs.filter(x => !x.eventos.length);
+  const destacado = activos.slice().sort((a, b) => b.c.cierre - a.c.cierre || b.c.avance + b.c.nuevo - a.c.avance - a.c.nuevo)[0];
+
+  const hallazgos = [];
+  if (!eventos.length) hallazgos.push('No se registró actividad de reclutadores en el CRM este día.');
+  else {
+    if (total.cierre) hallazgos.push(`${total.cierre === 1 ? 'Se cerró' : 'Se cerraron'} <b>${plural(total.cierre, 'proveedor', 'proveedores')}</b> (${plural(total.unidades, 'unidad', 'unidades')})${total.meta ? `; <b>${total.meta}</b> ${total.meta === 1 ? 'cuenta' : 'cuentan'} para metas oficiales` : ', ninguno en ciudades de las metas oficiales'}.`);
+    else hallazgos.push('No hubo cierres a Operando este día.');
+    if (destacado && (destacado.c.cierre || destacado.c.avance || destacado.c.nuevo)) hallazgos.push(`Mayor movimiento: <b>${esc(destacado.rec.nombre)}</b> con ${plural(destacado.eventos.length, 'registro', 'registros')}.`);
+    if (total.retroceso) hallazgos.push(`${plural(total.retroceso, 'proveedor regresó', 'proveedores regresaron')} de etapa.`);
+    if (total.baja) hallazgos.push(`${total.baja === 1 ? 'Se registró' : 'Se registraron'} ${plural(total.baja, 'baja', 'bajas')}.`);
+  }
+  if (inactivos.length) hallazgos.push(`Sin actividad registrada: ${inactivos.map(x => esc(x.rec.nombre)).join(', ')}.`);
+
+  const evento = (e, nombre) => {
+    const k = claseEvento(e);
+    const [etiqueta, tono] = ETIQUETA_EVENTO[k];
+    const lugar = [e.cliente, e.localidad, e.tipo_vehiculo].filter(Boolean).map(esc).join(' · ');
+    return `
+      <li class="evento ev-${k}">
+        <span class="evento-hora">${esc(e.hora)}</span>
+        <span class="chip ${tono}">${etiqueta}</span>
+        <span class="evento-texto">${esc(e.descripcion)}
+          ${lugar ? `<small>${lugar}</small>` : ''}
+          ${e.meta ? `<small class="txt-ok">Cuenta para la meta de ${esc(e.meta)}</small>` : ''}
+          ${e.usuario && e.usuario !== nombre ? `<small>Capturó: ${esc(e.usuario)}</small>` : ''}
+        </span>
+      </li>`;
+  };
+
+  el.innerHTML = cab + `
+    ${kpis([
+      ['Proveedores nuevos', total.nuevo],
+      ['Avances de etapa', total.avance, total.retroceso ? `${total.retroceso} regresaron` : ''],
+      ['Cierres a Operando', total.cierre, plural(total.unidades, 'unidad', 'unidades'), 'verde'],
+      ['Para metas oficiales', total.meta, 'unidades', total.meta ? 'verde' : ''],
+      ['Bajas', total.baja, '', total.baja ? 'rojo' : ''],
+      ['Reclutadores con actividad', `${activos.length} / ${recs.length}`],
+    ])}
+    <section class="panel resumen-hallazgos">
+      <div class="panel-cab"><div><h2>Lo más importante</h2></div></div>
+      <ul>${hallazgos.map(h => `<li>${h}</li>`).join('')}</ul>
+    </section>
+    <div class="resumen-reclutadores">${recs.map(x => `
+      <section class="panel resumen-rec ${x.eventos.length ? '' : 'inactivo'}">
+        <div class="panel-cab">
+          <div>
+            <h2>${esc(x.rec.nombre)}</h2>
+            <p class="sub">${fraseReclutador(x.c, x.eventos)}</p>
+          </div>
+          <div class="resumen-cifras">
+            <span><b>${x.c.nuevo}</b> nuevos</span><span><b>${x.c.avance}</b> avances</span><span class="txt-ok"><b>${x.c.cierre}</b> cierres</span>
+          </div>
+        </div>
+        ${x.eventos.length ? `<ul class="eventos">${x.eventos.map(e => evento(e, x.rec.nombre)).join('')}</ul>` : ''}
+        ${x.pendientes.length ? `
+          <div class="resumen-seguimiento">
+            <strong>Para dar seguimiento hoy</strong> · ${plural(x.pendientes.length, 'proveedor', 'proveedores')} con ${DIAS_SIN_MOVER} días o más en la misma etapa:
+            <span>${x.pendientes.slice(0, 6).map(a => `<span class="chip alerta" title="${esc(a.cliente)} · ${esc(a.localidad)}">${esc(a.proveedor)} · ${esc(a.estado)} · ${a.dias} d</span>`).join(' ')}${x.pendientes.length > 6 ? ` <small>y ${x.pendientes.length - 6} más</small>` : ''}</span>
+          </div>` : ''}
+      </section>`).join('')}</div>`;
 }
 
 // Información al pasar el cursor sobre barras y celdas
