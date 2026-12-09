@@ -29,6 +29,11 @@ const ESQUEMA = {
   Bajas: ['id', 'asignacion_id', 'proveedor', 'cliente', 'localidad', 'tipo_vehiculo', 'reclutador_id', 'unidades',
     'motivo', 'detalle', 'fecha_baja', 'facturacion_pendiente', 'estatus', 'resolucion', 'nota_cierre',
     'creado_en', 'cerrado_en'],
+  // Meta oficial de un cliente (por ejemplo, Mercado Libre SDD: 71 unidades) y su reparto
+  // por ciudad y tipo de vehículo. Solo los administradores las definen; el marcador del
+  // Tablero cuenta estas metas en lugar de sumar las vacantes que crean los reclutadores.
+  Programas: ['id', 'nombre', 'cliente_id', 'meta_total', 'creado_en'],
+  Metas: ['id', 'programa_id', 'localidad_id', 'tipo_vehiculo_id', 'objetivo', 'creado_en'],
 };
 
 const LLAVE = { Onboarding: 'asignacion_id' };
@@ -36,7 +41,8 @@ const LLAVE = { Onboarding: 'asignacion_id' };
 // Columnas que se leen como número; el resto se lee como texto
 const NUMERICAS = new Set(['id', 'cliente_id', 'localidad_id', 'tipo_vehiculo_id', 'reclutador_id', 'vacante_id',
   'asignacion_id', 'cantidad', 'tentativo', 'cerrados', 'tarifa_min', 'tarifa_max', 'dias_operacion', 'inicio_inmediato',
-  'unidades', 's1_rendimiento', 's1_calificacion', 's2_rendimiento', 's2_calificacion', 'activo', 'facturacion_pendiente']);
+  'unidades', 's1_rendimiento', 's1_calificacion', 's2_rendimiento', 's2_calificacion', 'activo', 'facturacion_pendiente',
+  'meta_total', 'objetivo', 'programa_id']);
 
 // Columnas con fecha y hora (las demás fechas se guardan como AAAA-MM-DD)
 const CON_HORA = new Set(['creado_en', 'actualizado_en', 'desde', 'hasta', 'fecha', 'ultimo_acceso', 'cerrado_en']);

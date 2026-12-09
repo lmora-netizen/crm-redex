@@ -191,6 +191,50 @@ function vistaUsuario_(u) {
   return Object.assign({}, u, { activo: u.activo ? 1 : 0, reclutador: nombreDe_(porId_('Reclutadores'), u.reclutador_id) });
 }
 
+// Momento en que cada proveedor entró a Operando (su último tramo en esa etapa)
+function inicioOperando_() {
+  const inicio = new Map();
+  leer_('Etapas').filter(t => t.etapa === 'Operando').forEach(t => {
+    const actual = inicio.get(t.asignacion_id);
+    if (!actual || String(t.desde) > String(actual)) inicio.set(t.asignacion_id, t.desde);
+  });
+  return inicio;
+}
+
+// Metas oficiales: cada meta cuenta los cierres en cualquier vacante del cliente con
+// esa ciudad y tipo de vehículo, sin importar qué reclutador la creó. Solo cuentan los
+// proveedores que siguen en Operando y que entraron después de crear la meta; lo que ya
+// estaba cubierto antes queda en la base (meta total menos lo pendiente al crearla).
+function vistaProgramas_() {
+  const clientes = porId_('Clientes'), localidades = porId_('Localidades'), tipos = porId_('TiposVehiculo');
+  const vacantes = porId_('Vacantes');
+  const desde = inicioOperando_();
+  const operando = leer_('Proveedores').filter(a => activo_(a) && a.estado === 'Operando');
+  const metas = leer_('Metas');
+  return leer_('Programas').map(p => {
+    const suyas = metas.filter(m => m.programa_id === p.id).map(m => {
+      const cierres = operando.filter(a => {
+        const v = vacantes.get(a.vacante_id);
+        return v && v.cliente_id === p.cliente_id && v.localidad_id === m.localidad_id && v.tipo_vehiculo_id === m.tipo_vehiculo_id &&
+          String(desde.get(a.id) || a.fecha_operativo || '') >= String(m.creado_en);
+      }).reduce((t, a) => t + a.unidades, 0);
+      const objetivo = m.objetivo || 0;
+      return Object.assign({}, m, {
+        objetivo, localidad: nombreDe_(localidades, m.localidad_id), tipo_vehiculo: nombreDe_(tipos, m.tipo_vehiculo_id),
+        cierres, cubiertas: Math.min(cierres, objetivo), pendiente: Math.max(0, objetivo - cierres),
+      });
+    }).sort((a, b) => String(a.localidad).localeCompare(String(b.localidad), 'es') || String(a.tipo_vehiculo).localeCompare(String(b.tipo_vehiculo), 'es'));
+    const pendienteInicial = suyas.reduce((t, m) => t + m.objetivo, 0);
+    const cierresNuevos = suyas.reduce((t, m) => t + m.cubiertas, 0);
+    return Object.assign({}, p, {
+      cliente: nombreDe_(clientes, p.cliente_id), metas: suyas, meta_total: p.meta_total || 0,
+      pendiente_inicial: pendienteInicial, cierres_nuevos: cierresNuevos,
+      pendientes: suyas.reduce((t, m) => t + m.pendiente, 0),
+      cubiertos: Math.max(0, (p.meta_total || 0) - pendienteInicial) + cierresNuevos,
+    });
+  });
+}
+
 function vistaBajas_() {
   const recs = porId_('Reclutadores');
   return leer_('Bajas').map(b => Object.assign({}, b, {

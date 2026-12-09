@@ -19,6 +19,7 @@ function cargarTodo() {
     etapas: vistaEtapas_(),
     prospectos: vistaProspectos_(),
     bajas: vistaBajas_(),
+    programas: vistaProgramas_(),
     usuarios: usuario.rol === 'admin' ? vistaUsuarios_() : [],
   };
 }
@@ -61,7 +62,8 @@ function borrarCatalogo(ruta, id) {
     const { tabla } = catalogoDe_(ruta);
     const n = id_(id);
     const campo = catalogoDe_(ruta).uso[0];
-    const enUso = leer_('Vacantes').some(v => v[campo] === n) || (ruta === 'reclutadores' && leer_('Proveedores').some(a => a.reclutador_id === n));
+    const enUso = leer_('Vacantes').some(v => v[campo] === n) || (ruta === 'reclutadores' && leer_('Proveedores').some(a => a.reclutador_id === n)) ||
+      leer_('Metas').some(m => m[campo] === n) || (ruta === 'clientes' && leer_('Programas').some(p => p.cliente_id === n));
     if (enUso) throw new Error('No se puede eliminar: el registro está en uso por vacantes o proveedores.');
     if (!borrar_(tabla, n)) throw new Error('Registro no encontrado');
     if (ruta === 'reclutadores') {
@@ -334,6 +336,63 @@ function reabrirBaja(id) {
     if (!actual) throw new Error('Baja no encontrada');
     actualizar_('Bajas', actual.id, { estatus: 'Pendiente', resolucion: null, cerrado_en: null });
     return bajaPorId_(actual.id);
+  });
+}
+
+// --- Metas oficiales (solo administradores) ---
+
+const programaPorId_ = id => vistaProgramas_().find(p => p.id === Number(id));
+
+function guardarPrograma(b, id) {
+  return conCandado_(() => {
+    requerirAdmin_(usuarioActual_());
+    const datos = {
+      nombre: texto_(b.nombre, 'Nombre', true),
+      cliente_id: entero_(b.cliente_id, 'Cliente', { min: 1, obligatorio: true }),
+      meta_total: entero_(b.meta_total, 'Meta total', { min: 0, obligatorio: true }),
+    };
+    if (!buscar_('Clientes', datos.cliente_id)) throw new Error('Alguno de los registros seleccionados ya no existe.');
+    if (id) {
+      if (!actualizar_('Programas', id_(id), datos)) throw new Error('Programa no encontrado');
+      return programaPorId_(id);
+    }
+    return programaPorId_(insertar_('Programas', Object.assign({}, datos, { creado_en: ahora_() })));
+  });
+}
+
+// Una meta cuenta cierres desde que se crea: editarla no reinicia ese conteo
+function guardarMeta(b, id) {
+  return conCandado_(() => {
+    const usuario = usuarioActual_();
+    requerirAdmin_(usuario);
+    const datos = {
+      programa_id: entero_(b.programa_id, 'Programa', { min: 1, obligatorio: true }),
+      localidad_id: entero_(b.localidad_id, 'Ciudad', { min: 1, obligatorio: true }),
+      tipo_vehiculo_id: entero_(b.tipo_vehiculo_id, 'Tipo de vehículo', { min: 1, obligatorio: true }),
+      objetivo: entero_(b.objetivo, 'Unidades por reclutar', { min: 0, obligatorio: true }),
+    };
+    if (!buscar_('Programas', datos.programa_id) || !buscar_('Localidades', datos.localidad_id) || !buscar_('TiposVehiculo', datos.tipo_vehiculo_id)) {
+      throw new Error('Alguno de los registros seleccionados ya no existe.');
+    }
+    const repetida = leer_('Metas').find(m => m.programa_id === datos.programa_id && m.localidad_id === datos.localidad_id &&
+      m.tipo_vehiculo_id === datos.tipo_vehiculo_id && m.id !== Number(id));
+    if (repetida) throw new Error('Ya existe una meta para esa ciudad y tipo de vehículo; edítala en lugar de crear otra.');
+    if (id) {
+      if (!actualizar_('Metas', id_(id), datos)) throw new Error('Meta no encontrada');
+    } else {
+      insertar_('Metas', Object.assign({}, datos, { creado_en: ahora_() }));
+    }
+    const p = programaPorId_(datos.programa_id);
+    registrar_(usuario, 'meta', {}, `Meta de ${p.nombre} actualizada: ${p.pendientes} unidades pendientes de ${p.meta_total}`);
+    return p;
+  });
+}
+
+function borrarMeta(id) {
+  return conCandado_(() => {
+    requerirAdmin_(usuarioActual_());
+    if (!borrar_('Metas', id_(id))) throw new Error('Meta no encontrada');
+    return true;
   });
 }
 

@@ -215,6 +215,48 @@ prueba('los tipos de vehículo duplicados se unifican sin perder vacantes', () =
   assert.equal(app.llamar('unificarTiposVehiculo'), 'No había tipos de vehículo duplicados.');
 });
 
+prueba('metas oficiales: cuentan cierres de cualquier reclutador y solo del cliente', () => {
+  assert.equal(app.llamar('crearMetasMercadoLibreSDD'), 'Creado');
+  assert.equal(app.llamar('crearMetasMercadoLibreSDD'), 'Ya existía');
+  let t = copia(app.llamar('cargarTodo'));
+  let p = t.programas[0];
+  assert.deepEqual([p.nombre, p.meta_total, p.pendientes, p.cubiertos, p.metas.length], ['Mercado Libre SDD', 71, 11, 60, 6]);
+
+  const id = (lista, nombre) => lista.find(x => x.nombre === nombre).id;
+  const ml = id(t.clientes, 'Mercado Libre'), otro = t.clientes.find(c => c.nombre !== 'Mercado Libre').id;
+  const smt3 = id(t.localidades, 'SMT3'), sv = id(t.tiposVehiculo, 'Small Van');
+  const [antonio, mayte] = ['Antonio', 'Mayte'].map(n => id(t.reclutadores, n));
+  const vacante = (cliente_id, reclutador_id) => copia(app.llamar('guardarVacante', { cliente_id, localidad_id: smt3, tipo_vehiculo_id: sv, reclutador_id, cantidad: 3 }, null));
+  const operando = (v, reclutador_id, nombre) => copia(app.llamar('guardarAsignacion',
+    { vacante_id: v.id, reclutador_id, proveedor: nombre, unidades: 1, fecha_disponibilidad: '2026-12-09', estado: 'Operando' }, null));
+
+  // La vacante propia de Antonio (3 u.) no infla la meta
+  const vAntonio = vacante(ml, antonio);
+  t = copia(app.llamar('cargarTodo'));
+  assert.equal(t.programas[0].pendientes, 11, 'crear vacantes no cambia la meta');
+
+  const cierre = operando(vAntonio, antonio, 'Cierre Antonio');
+  p = copia(app.llamar('cargarTodo')).programas[0];
+  assert.deepEqual([p.pendientes, p.cubiertos, p.metas.find(m => m.localidad === 'SMT3' && m.tipo_vehiculo === 'Small Van').pendiente], [10, 61, 0]);
+
+  // Un segundo cierre en una meta ya cubierta no la pasa de su objetivo
+  operando(vacante(ml, mayte), mayte, 'Cierre Mayte');
+  assert.equal(copia(app.llamar('cargarTodo')).programas[0].cubiertos, 61);
+
+  // Otro cliente en la misma ciudad y vehículo no cuenta para Mercado Libre
+  operando(vacante(otro, mayte), mayte, 'Cierre otro cliente');
+  assert.equal(copia(app.llamar('cargarTodo')).programas[0].pendientes, 10);
+
+  // Si el proveedor se da de baja, la unidad vuelve a pendiente... salvo que otro la cubra
+  app.llamar('darDeBaja', cierre.id, { motivo: 'Renuncia del proveedor', fecha_baja: '2026-12-09' });
+  assert.equal(copia(app.llamar('cargarTodo')).programas[0].pendientes, 10, 'el cierre de Mayte sigue cubriendo SMT3 Small Van');
+
+  app.comoUsuario('carla@bdbcompany.com');
+  falla(() => app.llamar('guardarMeta', { programa_id: p.id, localidad_id: smt3, tipo_vehiculo_id: sv, objetivo: 9 }, null), 'Solo un administrador');
+  app.comoUsuario(ADMIN);
+  falla(() => app.llamar('guardarMeta', { programa_id: p.id, localidad_id: smt3, tipo_vehiculo_id: sv, objetivo: 2 }, null), 'Ya existe una meta');
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });
