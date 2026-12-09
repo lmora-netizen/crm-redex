@@ -437,4 +437,14 @@ label.btn { display: inline-block; }
 .manual-recuadro.importante { background: var(--primario-suave); }
 .manual-recuadro b { color: var(--primario-osc); }
 @media (max-width: 900px) { .manual-cuerpo { grid-template-columns: 1fr; } .manual-indice { position: static; flex-direction: row; flex-wrap: wrap; } }
+
+/* --- Metas oficiales --- */
+.metas { border-top: 3px solid var(--primario); }
+.meta-resumen { display: grid; grid-template-columns: repeat(3, auto) 1fr; gap: 28px; align-items: end; padding: 14px 18px; border-bottom: 1px solid var(--borde); }
+.meta-resumen span { display: block; font-size: 10.5px; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+.meta-resumen strong { display: block; font-size: 26px; line-height: 1.1; }
+.meta-resumen small { color: var(--tenue); }
+.meta-barra .barra { height: 12px; margin-top: 6px; }
+.col-meta { min-width: 140px; }
+@media (max-width: 720px) { .meta-resumen { grid-template-columns: 1fr 1fr; } }
 </style>
