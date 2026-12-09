@@ -140,6 +140,17 @@ prueba('se crea, edita y borra una vacante', () => {
   assert.ok(!copia(app.llamar('cargarTodo')).vacantes.some(x => x.id === v.id));
 });
 
+prueba('Cerrados no se captura: una vacante nueva nunca nace cubierta', () => {
+  const base = { cliente_id: todo.clientes[0].id, localidad_id: todo.localidades[0].id, tipo_vehiculo_id: todo.tiposVehiculo[0].id, cantidad: 2, cerrados: 2 };
+  const v = copia(app.llamar('guardarVacante', base, null));
+  assert.equal(v.cerrados, 0, 'se ignora Cerrados al crear');
+  const e = copia(app.llamar('guardarVacante', { ...base, cerrados: 9 }, v.id));
+  assert.equal(e.cerrados, 0, 'se ignora Cerrados al editar');
+  const o = copia(app.llamar('cargarTodo')).vacantes.find(x => x.id === v.id);
+  assert.ok(o.cerrados < o.cantidad, 'no pasa a Onboarding');
+  app.llamar('borrarVacante', v.id);
+});
+
 prueba('los catálogos no aceptan nombres repetidos ni borrar algo en uso', () => {
   const cliente = todo.clientes[0];
   falla(() => app.llamar('guardarCatalogo', 'clientes', { nombre: cliente.nombre.toUpperCase() }, null), 'Ya existe');
