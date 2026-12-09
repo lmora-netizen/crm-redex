@@ -144,7 +144,7 @@ function render() {
   renderUsuarioActual();
   const pendientesBaja = datos.bajas.filter(b => b.estatus === 'Pendiente').length;
   $('[data-vista="bajas"]').innerHTML = `Bajas de proveedor${pendientesBaja ? ` <span class="cuenta-pestana">${pendientesBaja}</span>` : ''}`;
-  const vistas = { indicadores: renderIndicadores, tablero: renderTablero, pipeline: renderPipeline, onboarding: renderOnboarding, bajas: renderBajas, catalogos: renderCatalogos, usuarios: renderUsuarios };
+  const vistas = { indicadores: renderIndicadores, tablero: renderTablero, pipeline: renderPipeline, onboarding: renderOnboarding, bajas: renderBajas, catalogos: renderCatalogos, usuarios: renderUsuarios, manual: renderManual };
   vistas[datos.vista]($('#vista'));
 }
 
@@ -155,7 +155,8 @@ function renderUsuarioActual() {
   const u = datos.usuario;
   $('#usuario-actual').innerHTML = `
     <span class="avatar">${esc(iniciales(u.nombre))}</span>
-    <div class="usuario-datos"><strong>${esc(u.nombre)}</strong><small>${ROLES[u.rol]} · ${esc(u.correo)}</small></div>`;
+    <div class="usuario-datos"><strong>${esc(u.nombre)}</strong><small>${ROLES[u.rol]} · ${esc(u.correo)}</small></div>
+    <button type="button" class="btn-sup ${datos.vista === 'manual' ? 'activo' : ''}" data-accion="manual">Manual</button>`;
 }
 
 const opciones = ruta => datos.cat[ruta].map(x => ({ value: x.id, label: x.nombre }));
@@ -1235,6 +1236,75 @@ function renderBajas(el) {
   };
 }
 
+// --- Manual de usuario (contenido en Manual.html, generado desde manual/contenido.js) ---
+
+const textoManual = t => esc(t)
+  .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  .replace(/\[\[liga\]\]/g, '<b>esta misma página</b> (guárdala en tus favoritos)');
+
+function bloqueManual([tipo, a, b]) {
+  switch (tipo) {
+    case 'portada': return `<header class="manual-portada"><h1>${esc(a.titulo)}</h1><p>${esc(a.subtitulo)}</p><small>${esc(a.nota)}</small></header>`;
+    case 'h1': return `<h2 class="manual-h1" id="manual-${esc(a.split('.')[0])}">${esc(a)}</h2>`;
+    case 'h2': return `<h3 class="manual-h2">${esc(a)}</h3>`;
+    case 'p': return a ? `<p>${textoManual(a)}</p>` : '';
+    case 'vinetas': return `<ul>${a.map(t => `<li>${textoManual(t)}</li>`).join('')}</ul>`;
+    case 'pasos': return `<ol class="manual-pasos">${a.map(t => `<li>${textoManual(t)}</li>`).join('')}</ol>`;
+    case 'tabla': return `<div class="tabla-scroll"><table class="tabla compacta manual-tabla"><thead><tr>${a.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${b.map(f => `<tr>${f.map((c, i) => `<td>${i === 0 ? `<b>${textoManual(c)}</b>` : textoManual(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    case 'tip': return `<div class="manual-recuadro tip"><b>Tip:</b> ${textoManual(a)}</div>`;
+    case 'importante': return `<div class="manual-recuadro importante"><b>Importante:</b> ${textoManual(a)}</div>`;
+    default: return '';
+  }
+}
+
+async function descargarManualWord(boton) {
+  boton.disabled = true;
+  aviso('Preparando el manual en Word…');
+  try {
+    const base64 = await servidor('descargarManualWord');
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'Manual de usuario CRM Redex.docx' });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (err) {
+    aviso(err.message, true);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function renderManual(el) {
+  const secciones = MANUAL.filter(([t]) => t === 'h1').map(([, titulo]) => titulo);
+  el.innerHTML = `
+    <section class="panel manual">
+      <div class="panel-cab">
+        <div>
+          <h2>Manual de usuario</h2>
+          <p class="sub">Todo lo necesario para usar el tablero, paso a paso.</p>
+        </div>
+        <button class="btn primario" data-accion="descargar-manual">Descargar en Word</button>
+      </div>
+      <div class="manual-cuerpo">
+        <nav class="manual-indice" aria-label="Secciones del manual">
+          <span class="titulo-mini">Secciones</span>
+          ${secciones.map(t => `<button type="button" data-ir-seccion="manual-${esc(t.split('.')[0])}">${esc(t)}</button>`).join('')}
+        </nav>
+        <article class="manual-texto">${MANUAL.map(bloqueManual).join('')}</article>
+      </div>
+    </section>`;
+  el.onchange = null;
+  el.onclick = e => {
+    const ir = e.target.closest('[data-ir-seccion]');
+    if (ir) return document.getElementById(ir.dataset.irSeccion)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const descargar = e.target.closest('[data-accion="descargar-manual"]');
+    if (descargar) descargarManualWord(descargar);
+  };
+}
+
 // --- Catálogos ---
 
 function renderCatalogos(el) {
@@ -1459,6 +1529,13 @@ async function eliminar(url, pregunta, exito, despues) {
 }
 
 // --- Inicio ---
+
+$('#usuario-actual').addEventListener('click', e => {
+  if (!e.target.closest('[data-accion="manual"]')) return;
+  datos.vista = 'manual';
+  render();
+  window.scrollTo(0, 0);
+});
 
 $('#pestanas').addEventListener('click', e => {
   const b = e.target.closest('button[data-vista]');

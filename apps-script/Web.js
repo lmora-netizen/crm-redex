@@ -12,3 +12,14 @@ function doGet() {
 function include(nombre) {
   return HtmlService.createHtmlOutputFromFile(nombre).getContent();
 }
+
+// El manual en Word (base64), para el botón «Descargar en Word». ManualWord.html
+// se genera con `npm run manual` y no se sube a Git.
+function descargarManualWord() {
+  usuarioActual_();
+  try {
+    return HtmlService.createHtmlOutputFromFile('ManualWord').getContent().trim();
+  } catch (err) {
+    throw new Error('El manual en Word no está cargado en el proyecto. Pide a un administrador que lo suba.');
+  }
+}

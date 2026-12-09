@@ -411,4 +411,30 @@ label.btn { display: inline-block; }
 .baja footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--borde); padding-top: 8px; }
 @media (max-width: 720px) { .bajas { grid-template-columns: 1fr; } }
 .cubierta-pie { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+/* --- Manual de usuario --- */
+.btn-sup.activo { background: var(--primario); border-color: var(--primario); color: #fff; }
+.manual-cuerpo { display: grid; grid-template-columns: 220px 1fr; gap: 24px; padding: 16px 20px 24px; align-items: start; }
+.manual-indice { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 2px; }
+.manual-indice button { border: 0; background: transparent; text-align: left; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--texto); }
+.manual-indice button:hover { background: var(--primario-suave); color: var(--primario-osc); }
+.manual-texto { max-width: 820px; font-size: 13px; line-height: 1.6; }
+.manual-texto p { margin: 0 0 10px; }
+.manual-texto ul, .manual-texto ol { margin: 0 0 14px; padding-left: 22px; }
+.manual-texto li { margin-bottom: 4px; }
+.manual-pasos li::marker { color: var(--primario); font-weight: 800; }
+.manual-texto ul li::marker { color: var(--primario); }
+.manual-portada { border-bottom: 3px solid var(--primario); padding-bottom: 12px; margin-bottom: 16px; }
+.manual-portada h1 { color: var(--primario); font-size: 26px; margin: 0; }
+.manual-portada p { font-weight: 700; font-size: 15px; margin: 4px 0; }
+.manual-portada small { color: var(--tenue); }
+.manual-h1 { color: var(--primario); font-size: 19px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--primario-suave); scroll-margin-top: 90px; }
+.manual-h2 { font-size: 14px; margin: 18px 0 6px; }
+.manual-tabla { margin: 4px 0 16px; }
+.manual-tabla th { background: var(--primario); color: #fff; }
+.manual-recuadro { border-left: 4px solid var(--primario); border-radius: 6px; padding: 10px 14px; margin: 4px 0 16px; }
+.manual-recuadro.tip { background: var(--gris-suave); }
+.manual-recuadro.importante { background: var(--primario-suave); }
+.manual-recuadro b { color: var(--primario-osc); }
+@media (max-width: 900px) { .manual-cuerpo { grid-template-columns: 1fr; } .manual-indice { position: static; flex-direction: row; flex-wrap: wrap; } }
 </style>
