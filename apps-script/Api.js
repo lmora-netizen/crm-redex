@@ -88,7 +88,6 @@ function leerVacante_(b) {
     esquema: texto_(b.esquema, 'Esquema'),
     cantidad: entero_(b.cantidad, 'Objetivo', { min: 1, obligatorio: true }),
     tentativo: entero_(b.tentativo, 'Tentativo de cierre') || 0,
-    cerrados: entero_(b.cerrados, 'Cerrados') || 0,
     tarifa_min: decimal_(b.tarifa_min, 'Tarifa mínima'),
     tarifa_max: decimal_(b.tarifa_max, 'Tarifa máxima'),
     direccion_origen: texto_(b.direccion_origen, 'Dirección origen'),
@@ -120,9 +119,10 @@ const nombreVacante_ = v => `${v.cliente} · ${v.localidad} · ${v.tipo_vehiculo
 function guardarVacante(b, id) {
   return conCandado_(() => {
     const usuario = usuarioActual_();
+    // Cerrados no se captura: lo suman los proveedores al pasar a Operando
     const datos = leerVacante_(b);
     if (!id) {
-      const nuevo = insertar_('Vacantes', Object.assign({}, datos, { creado_en: ahora_() }));
+      const nuevo = insertar_('Vacantes', Object.assign({}, datos, { cerrados: 0, creado_en: ahora_() }));
       const v = vacantePorId_(nuevo);
       registrar_(usuario, 'vacante_creada', { vacante_id: v.id, reclutador_id: v.reclutador_id }, `Nueva vacante: ${nombreVacante_(v)} (${v.cantidad} u.)`);
       return v;
