@@ -333,68 +333,93 @@ function marcadorTablero(lista) {
   const st = statsVacantes(lista.filter(v => !conMeta.has(v.cliente_id)));
   const objetivo = st.objetivo + sumar(programas, 'meta_total');
   const cerrados = st.cerrados + sumar(programas, 'cubiertos');
-  const nota = programas.length ? `incluye meta oficial de ${programas.map(p => p.nombre).join(', ')}` : 'unidades';
+  const nota = programas.length ? (conMeta.size === new Set(lista.map(v => v.cliente_id)).size ? 'metas oficiales' : 'metas oficiales + vacantes') : 'unidades';
   return [
     ['Vacantes', lista.length, plural(new Set(lista.map(v => v.localidad_id)).size, 'ciudad', 'ciudades')],
     ['Objetivo', objetivo, nota],
     ['Cerrados', cerrados, '', 'verde'],
-    ['Tentativo de cierre', st.tentativo, '', 'ambar'],
+    ['Tentativo de cierre', statsVacantes(lista).tentativo, '', 'ambar'],
     ['Por cubrir', st.porCubrir + sumar(programas, 'pendientes'), 'unidades', 'rojo'],
     ['Efectividad', `${objetivo ? Math.round(cerrados / objetivo * 100) : 0}%`],
   ];
 }
 
-function panelMetas() {
-  return programasVisibles().map(p => {
-    const pct = p.meta_total ? Math.round(p.cubiertos / p.meta_total * 100) : 0;
-    return `
-      <section class="panel metas">
-        <div class="panel-cab">
-          <div>
-            <h2>Meta oficial · ${esc(p.nombre)}</h2>
-            <p class="sub">Lo que falta por reclutar. Cuenta cualquier proveedor de ${esc(p.cliente)} que llegue a Operando en esa ciudad y tipo de vehículo, sin importar qué reclutador lo registre.</p>
-          </div>
-          ${esAdmin() ? `<div class="acciones">
-            <button class="btn sm" data-accion="editar-programa" data-id="${p.id}">Editar meta total</button>
-            <button class="btn sm primario" data-accion="nueva-meta" data-id="${p.id}">+ Meta por ciudad</button>
-          </div>` : ''}
+const barraMeta = pct => `<div class="barra"><span class="op" style="width:${Math.min(100, pct)}%"></span></div>`;
+
+// Detalle de una meta oficial (Indicadores): resumen y avance por ciudad
+function panelMeta(p) {
+  return `
+    <section class="panel metas" id="meta-${p.id}">
+      <div class="panel-cab">
+        <div>
+          <h2>${esc(p.nombre)}</h2>
+          <p class="sub">Cuenta cualquier proveedor de ${esc(p.cliente)} que llegue a Operando en esa ciudad${p.metas.some(m => m.tipo_vehiculo_id) ? ' y tipo de vehículo' : ''}, sin importar qué reclutador lo registre.</p>
         </div>
-        <div class="meta-resumen">
-          <div><span>Meta</span><strong>${p.meta_total}</strong></div>
-          <div><span>Cubiertos</span><strong class="txt-ok">${p.cubiertos}</strong><small>${p.cierres_nuevos ? `+${p.cierres_nuevos} desde que se fijó la meta` : 'sin cierres nuevos aún'}</small></div>
-          <div><span>Pendientes por reclutar</span><strong class="${p.pendientes ? 'txt-alerta' : 'txt-ok'}">${p.pendientes}</strong><small>de ${p.pendiente_inicial} al fijar la meta</small></div>
-          <div class="meta-barra"><span>Avance ${pct}%</span><div class="barra"><span class="op" style="width:${Math.min(100, pct)}%"></span></div></div>
+        ${esAdmin() ? `<div class="acciones">
+          <button class="btn sm" data-accion="editar-programa" data-id="${p.id}">Editar</button>
+          <button class="btn sm primario" data-accion="nueva-meta" data-id="${p.id}">+ Ciudad</button>
+        </div>` : ''}
+      </div>
+      <div class="meta-resumen">
+        <div><span>Meta</span><strong>${p.meta_total}</strong></div>
+        <div><span>Cubiertos</span><strong class="txt-ok">${p.cubiertos}</strong><small>${p.cierres_nuevos ? `+${p.cierres_nuevos} desde que se fijó la meta` : 'sin cierres nuevos aún'}</small></div>
+        <div><span>Pendientes</span><strong class="${p.pendientes ? 'txt-alerta' : 'txt-ok'}">${p.pendientes}</strong><small>de ${p.pendiente_inicial} al fijar la meta</small></div>
+        <div class="meta-barra"><span>Avance ${p.avance}%</span>${barraMeta(p.avance)}</div>
+      </div>
+      <div class="tabla-scroll">
+        <table class="tabla compacta tabla-metas">
+          <thead><tr><th>Ciudad</th><th>Vehículo</th><th class="num">Meta</th><th class="num">Llevamos</th><th class="num">Pendiente</th><th>Avance</th>${esAdmin() ? '<th></th>' : ''}</tr></thead>
+          <tbody>${p.metas.map(m => `
+            <tr>
+              <td><strong>${esc(m.localidad)}</strong></td>
+              <td class="${m.tipo_vehiculo_id ? '' : 'tenue'}">${esc(m.tipo_vehiculo)}</td>
+              <td class="num">${m.objetivo}</td>
+              <td class="num" title="${m.base} al fijar la meta${m.nuevos ? ` + ${m.nuevos} nuevos` : ''}">${m.llevamos}${m.nuevos ? ` <small class="txt-ok">+${m.nuevos}</small>` : ''}</td>
+              <td class="num"><span class="chip ${m.pendiente ? 'alerta' : 'ok'}">${m.pendiente ? m.pendiente : (m.excedente ? `Cubierta +${m.excedente}` : 'Cubierta')}</span></td>
+              <td class="col-meta">${barraMeta(m.objetivo ? m.cubiertas / m.objetivo * 100 : 100)}</td>
+              ${esAdmin() ? `<td class="acciones-fila">
+                <button class="icono" data-accion="editar-meta" data-id="${m.id}" data-programa="${p.id}" title="Editar">${ICONO.editar}</button>
+                <button class="icono peligro" data-accion="borrar-meta" data-id="${m.id}" title="Eliminar">${ICONO.borrar}</button>
+              </td>` : ''}
+            </tr>`).join('') || '<tr><td colspan="7" class="vacio">Sin ciudades todavía.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>`;
+}
+
+// Tablero: una línea por cliente con lo que falta reclutar
+function resumenMetasTablero() {
+  const programas = programasVisibles();
+  if (!programas.length) return '';
+  return `
+    <section class="panel metas">
+      <div class="panel-cab">
+        <div>
+          <h2>Pendiente por reclutar · metas oficiales</h2>
+          <p class="sub">Lo que falta por ciudad. Cualquier cierre en Operando lo baja, sin importar quién lo registre.</p>
         </div>
-        <div class="tabla-scroll">
-          <table class="tabla compacta">
-            <thead><tr><th>Ciudad</th><th>Tipo de vehículo</th><th class="num">Por reclutar</th><th class="num">Cerrados</th><th class="num">Pendiente</th><th>Avance</th>${esAdmin() ? '<th></th>' : ''}</tr></thead>
-            <tbody>${p.metas.map(m => `
-              <tr>
-                <td><strong>${esc(m.localidad)}</strong></td>
-                <td>${esc(m.tipo_vehiculo)}</td>
-                <td class="num">${m.objetivo}</td>
-                <td class="num">${m.cubiertas}</td>
-                <td class="num"><span class="chip ${m.pendiente ? 'alerta' : 'ok'}">${m.pendiente ? m.pendiente : 'Cubierta'}</span></td>
-                <td class="col-meta"><div class="barra"><span class="op" style="width:${m.objetivo ? m.cubiertas / m.objetivo * 100 : 100}%"></span></div></td>
-                ${esAdmin() ? `<td class="acciones-fila">
-                  <button class="icono" data-accion="editar-meta" data-id="${m.id}" data-programa="${p.id}" title="Editar">${ICONO.editar}</button>
-                  <button class="icono peligro" data-accion="borrar-meta" data-id="${m.id}" title="Eliminar">${ICONO.borrar}</button>
-                </td>` : ''}
-              </tr>`).join('') || `<tr><td colspan="7" class="vacio">Sin metas por ciudad todavía.</td></tr>`}</tbody>
-          </table>
-        </div>
-      </section>`;
-  }).join('');
+        <button class="enlace" data-ir="indicadores">Ver detalle en Indicadores →</button>
+      </div>
+      <div class="metas-lineas">${programas.map(p => `
+        <div class="meta-linea">
+          <div class="meta-linea-nombre"><strong>${esc(p.nombre)}</strong><small>${p.cubiertos} de ${p.meta_total} · ${p.avance}%</small></div>
+          <div class="meta-linea-barra">${barraMeta(p.avance)}</div>
+          <div class="meta-linea-falta">${p.pendientes
+            ? p.metas.filter(m => m.pendiente).map(m => `<span class="chip alerta">${esc(m.localidad)}${m.tipo_vehiculo_id ? ` · ${esc(m.tipo_vehiculo)}` : ''} <b>${m.pendiente}</b></span>`).join('')
+            : '<span class="chip ok">Meta cubierta</span>'}</div>
+          <div class="meta-linea-total"><strong class="${p.pendientes ? 'txt-alerta' : 'txt-ok'}">${p.pendientes}</strong><small>pendientes</small></div>
+        </div>`).join('')}</div>
+    </section>`;
 }
 
 function formPrograma(p) {
   abrirFormulario({
-    titulo: p ? `Meta total · ${p.nombre}` : 'Nueva meta oficial',
-    valores: p || {},
+    titulo: p ? `Editar meta · ${p.nombre}` : 'Nueva meta oficial',
+    valores: p ? Object.assign({}, p, { meta_total: p.meta_fija || '' }) : {},
     campos: [
       { name: 'nombre', label: 'Nombre (ej. Mercado Libre SDD)', required: true },
       { name: 'cliente_id', label: 'Cliente', type: 'select', required: true, opciones: opciones('clientes') },
-      { name: 'meta_total', label: 'Meta total (unidades)', type: 'number', min: 0, required: true },
+      { name: 'meta_total', label: 'Meta total (opcional: vacía = suma de las ciudades)', type: 'number', min: 0 },
     ],
     guardar: d => servidor('guardarPrograma', d, p ? p.id : null),
     exito: 'Meta oficial guardada',
@@ -403,16 +428,34 @@ function formPrograma(p) {
 
 function formMeta(p, m) {
   abrirFormulario({
-    titulo: m ? `Editar meta · ${m.localidad} · ${m.tipo_vehiculo}` : `Nueva meta · ${p.nombre}`,
-    valores: m || {},
+    titulo: m ? `Editar · ${p.nombre} · ${m.localidad}` : `Nueva ciudad · ${p.nombre}`,
+    valores: m ? Object.assign({}, m, { tipo_vehiculo_id: m.tipo_vehiculo_id || '' }) : {},
     campos: [
       { name: 'localidad_id', label: 'Ciudad', type: 'select', required: true, opciones: opciones('localidades') },
-      { name: 'tipo_vehiculo_id', label: 'Tipo de vehículo', type: 'select', required: true, opciones: opciones('tipos-vehiculo') },
-      { name: 'objetivo', label: 'Unidades por reclutar', type: 'number', min: 0, required: true },
+      { name: 'tipo_vehiculo_id', label: 'Tipo de vehículo', type: 'select', vacio: 'Cualquiera', opciones: opciones('tipos-vehiculo') },
+      { name: 'objetivo', label: 'Meta (unidades)', type: 'number', min: 1, required: true },
+      { name: 'base', label: 'Ya llevamos (al fijar la meta)', type: 'number', min: 0 },
     ],
     guardar: d => servidor('guardarMeta', Object.assign({}, d, { programa_id: p.id }), m ? m.id : null),
     exito: 'Meta guardada',
   });
+}
+
+// Botones de metas; devuelve true si el clic era suyo
+function accionMeta(b) {
+  const programa = datos.programas.find(p => p.id === Number(b.dataset.programa || b.dataset.id));
+  const a = b.dataset.accion;
+  if (a === 'nuevo-programa') formPrograma();
+  else if (a === 'editar-programa') formPrograma(programa);
+  else if (a === 'nueva-meta') formMeta(programa);
+  else if (a === 'editar-meta') formMeta(programa, programa.metas.find(m => m.id === Number(b.dataset.id)));
+  else if (a === 'ver-meta') document.getElementById(`meta-${b.dataset.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else if (a === 'borrar-meta') {
+    if (confirm('¿Eliminar esta ciudad de la meta? Sus unidades pendientes dejarán de contar.')) {
+      servidor('borrarMeta', Number(b.dataset.id)).then(() => cargar()).then(() => aviso('Meta eliminada')).catch(err => aviso(err.message, true));
+    }
+  } else return false;
+  return true;
 }
 
 function renderTablero(el) {
@@ -421,7 +464,7 @@ function renderTablero(el) {
 
   el.innerHTML = `
     ${kpis(marcadorTablero(lista))}
-    ${panelMetas()}
+    ${resumenMetasTablero()}
     <section class="panel">
       <div class="panel-cab">
         <div>
@@ -438,7 +481,6 @@ function renderTablero(el) {
             <button data-agrupar="1" class="${agrupar ? 'activo' : ''}">Por reclutador</button>
             <button data-agrupar="0" class="${agrupar ? '' : 'activo'}">Lista</button>
           </div>
-          ${esAdmin() ? '<button class="btn" data-accion="nuevo-programa">+ Meta oficial</button>' : ''}
           <button class="btn primario" data-accion="nueva-vacante">+ Nueva vacante</button>
         </div>
       </div>
@@ -483,15 +525,7 @@ function renderTablero(el) {
     const b = e.target.closest('[data-accion]');
     if (!b) return;
     const v = datos.vacantes.find(x => x.id === Number(b.dataset.id));
-    const programa = datos.programas.find(p => p.id === Number(b.dataset.programa || b.dataset.id));
-    if (b.dataset.accion === 'nuevo-programa') return formPrograma();
-    if (b.dataset.accion === 'editar-programa') return formPrograma(programa);
-    if (b.dataset.accion === 'nueva-meta') return formMeta(programa);
-    if (b.dataset.accion === 'editar-meta') return formMeta(programa, programa.metas.find(m => m.id === Number(b.dataset.id)));
-    if (b.dataset.accion === 'borrar-meta') {
-      if (!confirm('¿Eliminar esta meta? Sus unidades pendientes dejarán de contar en el marcador.')) return;
-      return servidor('borrarMeta', Number(b.dataset.id)).then(() => cargar()).then(() => aviso('Meta eliminada')).catch(err => aviso(err.message, true));
-    }
+    if (accionMeta(b)) return;
     if (b.dataset.accion === 'nueva-vacante') formVacante();
     if (b.dataset.accion === 'ver-vacante') verVacante(v.id);
     if (b.dataset.accion === 'editar-vacante') formVacante(v);
@@ -697,20 +731,41 @@ function renderIndicadores(el) {
   const porEtapa = ESTADOS.map(e => ({ etapa: e, items: datos.asignaciones.filter(a => a.estado === e) }));
   const maxEtapa = Math.max(1, ...porEtapa.map(e => e.items.length));
   const clientes = [...new Set(todas.map(v => v.cliente))].sort();
+  const programas = datos.programas;
+  const conMeta = new Set(programas.map(p => p.cliente_id));
+  const sinMeta = todas.filter(v => !conMeta.has(v.cliente_id));
+  const meta = sumar(programas, 'meta_total') + sumar(sinMeta, 'cantidad');
+  const cubiertos = sumar(programas, 'cubiertos') + sumar(sinMeta, v => Math.min(v.cerrados, v.cantidad));
+  const ciudadesMeta = programas.flatMap(p => p.metas);
+  const avanceCliente = programas.map(p => ({ nombre: p.nombre, objetivo: p.meta_total, cerrados: p.cubiertos, vacantes: p.metas.length }))
+    .concat(sumarPor(sinMeta, v => v.cliente));
 
   el.innerHTML = `
     ${kpis([
-      ['Vacantes activas', todas.length - cubiertas.length, 'en el Tablero'],
-      ['Vacantes cubiertas', cubiertas.length, 'en Onboarding', 'verde'],
-      ['Objetivo', objetivo, 'unidades'],
-      ['Cerrados', cerrados, 'unidades', 'verde'],
-      ['Efectividad', `${objetivo ? Math.round(cerrados / objetivo * 100) : 0}%`],
-      ['Ciudades cubiertas', `${ciudades.filter(c => c.cerrados >= c.objetivo).length} / ${ciudades.length}`],
+      ['Meta', meta, programas.length ? 'unidades · metas oficiales' : 'unidades'],
+      ['Cubiertos', cubiertos, 'unidades', 'verde'],
+      ['Pendientes por reclutar', meta - cubiertos, 'unidades', 'rojo'],
+      ['Avance', `${meta ? Math.round(cubiertos / meta * 100) : 0}%`],
+      ['Ciudades cubiertas', programas.length ? `${ciudadesMeta.filter(m => !m.pendiente).length} / ${ciudadesMeta.length}` : `${ciudades.filter(c => c.cerrados >= c.objetivo).length} / ${ciudades.length}`],
+      ['Vacantes activas', todas.length - cubiertas.length, `${cubiertas.length} cubiertas en Onboarding`],
     ])}
+    ${programas.length || esAdmin() ? `
+      <div class="titulo-seccion">
+        <h2>Metas oficiales por cliente</h2>
+        ${esAdmin() ? '<button class="btn sm" data-accion="nuevo-programa">+ Meta oficial</button>' : ''}
+      </div>
+      <div class="metas-tarjetas">${programas.map(p => `
+        <button class="meta-tarjeta" data-accion="ver-meta" data-id="${p.id}">
+          <span class="meta-tarjeta-nombre">${esc(p.nombre)}</span>
+          <span class="meta-tarjeta-cifra"><strong>${p.cubiertos}</strong> / ${p.meta_total}</span>
+          ${barraMeta(p.avance)}
+          <span class="meta-tarjeta-pie">${p.pendientes ? `<b class="txt-alerta">${p.pendientes}</b> pendientes` : '<b class="txt-ok">Meta cubierta</b>'} · ${p.avance}%</span>
+        </button>`).join('')}</div>
+      ${programas.map(panelMeta).join('')}` : ''}
     <div class="rejilla-graficas">
       <section class="panel">
-        <div class="panel-cab"><div><h2>Avance por cliente</h2><p class="sub">Unidades cerradas contra el objetivo</p></div></div>
-        ${barrasAvance(sumarPor(todas, v => v.cliente))}
+        <div class="panel-cab"><div><h2>Avance por cliente</h2><p class="sub">Cubiertos contra la meta oficial (o contra el objetivo de sus vacantes si no tiene meta)</p></div></div>
+        ${barrasAvance(avanceCliente)}
       </section>
       <section class="panel">
         <div class="panel-cab"><div><h2>Avance por tipo de unidad</h2><p class="sub">Unidades cerradas contra el objetivo</p></div></div>
@@ -740,7 +795,7 @@ function renderIndicadores(el) {
     <div class="rejilla-matrices">${clientes.map(c => matrizCliente(c, todas.filter(v => v.cliente === c))).join('')}</div>`;
 
   el.onchange = null;
-  el.onclick = null;
+  el.onclick = e => { const b = e.target.closest('[data-accion]'); if (b) accionMeta(b); };
 }
 
 // Información al pasar el cursor sobre barras y celdas
