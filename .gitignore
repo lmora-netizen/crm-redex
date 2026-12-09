@@ -37,3 +37,7 @@ credenciales/
 apps-script/Migracion.js
 apps-script/AccesosEquipo.js
 apps-script/ReemplazoVacantes.js
+
+# Manual: plantilla, Word y su copia para Apps Script (llevan la liga del tablero)
+manual/*.docx
+apps-script/ManualWord.html

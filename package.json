@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node seed.js",
-    "importar": "node importar-hoja.js"
+    "importar": "node importar-hoja.js",
+    "manual": "node manual/construir-word.js && node manual/generar-app.js"
   },
   "engines": {
     "node": ">=22.13"
