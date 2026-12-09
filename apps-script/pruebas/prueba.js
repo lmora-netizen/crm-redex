@@ -267,6 +267,22 @@ prueba('metas oficiales: cuentan cierres de cualquier reclutador y solo del clie
   falla(() => app.llamar('guardarMeta', { programa_id: p.id, localidad_id: smt3, tipo_vehiculo_id: sv, objetivo: 2 }, null), 'Ya existe una meta');
 });
 
+prueba('el resumen del día atribuye cada movimiento a su reclutador y marca los cierres de meta', () => {
+  const hoy = app.contexto.Utilities.formatDate(new Date(), 'America/Mexico_City', 'yyyy-MM-dd');
+  const r = copia(app.llamar('resumenDelDia', hoy));
+  assert.equal(r.fecha, hoy);
+  const cierre = r.eventos.find(e => e.descripcion.includes('Cierre Antonio') && e.nuevo === 'Operando');
+  assert.ok(cierre, 'aparece el cierre de Antonio');
+  assert.equal(cierre.meta, 'Mercado Libre SDD');
+  assert.ok(r.eventos.every(e => e.reclutador_id && e.tipo !== 'meta'), 'sin movimientos de mantenimiento ni de metas');
+  const otro = r.eventos.find(e => e.descripcion.includes('Cierre otro cliente') && e.nuevo === 'Operando');
+  assert.equal(otro.meta, null, 'otro cliente no cuenta para metas');
+  assert.equal(copia(app.llamar('resumenDelDia', '2020-01-01')).eventos.length, 0);
+  app.comoUsuario('carla@bdbcompany.com');
+  falla(() => app.llamar('resumenDelDia', hoy), 'Solo un administrador');
+  app.comoUsuario(ADMIN);
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });

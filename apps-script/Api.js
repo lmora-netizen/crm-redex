@@ -398,6 +398,43 @@ function borrarMeta(id) {
   });
 }
 
+// --- Resumen del día (solo administradores) ---
+
+// Lo que registró cada reclutador en el CRM un día: proveedores nuevos, cambios de etapa,
+// cierres, bajas, vacantes y prospectos. Sale de la bitácora; cada movimiento se atribuye
+// al reclutador dueño del proveedor o la vacante, aunque lo haya capturado otra persona.
+function resumenDelDia(fecha) {
+  requerirAdmin_(usuarioActual_());
+  const dia = fecha_(fecha, 'Fecha', true);
+  const ctx = contexto_();
+  const proveedores = porId_('Proveedores');
+  const programas = vistaProgramas_();
+  // Meta oficial a la que cuenta un cierre (cliente + ciudad + vehículo)
+  const metaDe = v => {
+    const p = v && programas.find(q => q.cliente_id === v.cliente_id &&
+      q.metas.some(m => m.localidad_id === v.localidad_id && (!m.tipo_vehiculo_id || m.tipo_vehiculo_id === v.tipo_vehiculo_id)));
+    return p ? p.nombre : null;
+  };
+  const eventos = leer_('Bitacora')
+    .filter(b => String(b.fecha).slice(0, 10) === dia && b.reclutador_id && b.tipo !== 'meta' && b.tipo !== 'mantenimiento')
+    .map(b => {
+      // Un id borrado puede reutilizarse: el proveedor solo se liga si sigue en la misma vacante
+      const previo = b.asignacion_id ? proveedores.get(b.asignacion_id) : null;
+      const a = previo && (!b.vacante_id || previo.vacante_id === b.vacante_id) ? previo : null;
+      const v = ctx.vacantes.get(b.vacante_id || (a && a.vacante_id));
+      return {
+        id: b.id, hora: String(b.fecha).slice(11, 16), tipo: b.tipo, usuario: b.usuario, reclutador_id: b.reclutador_id,
+        descripcion: b.descripcion, ant: b.estado_anterior, nuevo: b.estado_nuevo,
+        asignacion_id: b.asignacion_id, proveedor: a ? a.proveedor : null, unidades: a ? a.unidades : 0,
+        cliente: v ? nombreDe_(ctx.clientes, v.cliente_id) : null, localidad: v ? nombreDe_(ctx.localidades, v.localidad_id) : null,
+        tipo_vehiculo: v ? nombreDe_(ctx.tipos, v.tipo_vehiculo_id) : null,
+        meta: b.estado_nuevo === 'Operando' ? metaDe(v) : null,
+      };
+    })
+    .sort((x, y) => x.hora.localeCompare(y.hora) || x.id - y.id);
+  return { fecha: dia, eventos };
+}
+
 // --- Prospectos sin vacante ---
 
 function leerProspecto_(b) {
