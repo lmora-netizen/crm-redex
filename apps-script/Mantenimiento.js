@@ -55,46 +55,54 @@ function unificarTiposVehiculo() {
   });
 }
 
-// Meta oficial de Mercado Libre SDD (09/12/2026): 71 unidades, de las que faltan 11.
-// Crea el programa y sus metas por ciudad y tipo de vehículo; si ya existe, no hace nada.
-const METAS_ML_SDD = {
-  nombre: 'Mercado Libre SDD',
-  cliente: 'Mercado Libre',
-  meta_total: 71,
-  metas: [
-    // [ciudad, tipo de vehículo, unidades por reclutar]
-    ['SGD1', 'Small Van', 4],
-    ['SGD1', 'Large Van', 1],
-    ['SMT3', 'Small Van', 1],
-    ['SMT3', 'Large Van', 3],
-    ['SMT2', 'Large Van', 1],
-    ['SGD3', 'Large Van', 1],
-  ],
-};
+// Metas oficiales al 09/12/2026. Por ciudad: [ciudad, tipo de vehículo, meta, ya llevamos].
+// Sin tipo de vehículo cuenta cualquiera. Una ciudad con varios nombres en el catálogo se
+// escribe como lista (se usa el primero que exista). Los programas que ya existen no se tocan.
+const METAS_OFICIALES = [
+  { nombre: 'Mercado Libre SDD', cliente: 'Mercado Libre', meta_total: 71, metas: [
+    ['SGD1', 'Small Van', 4, 0], ['SGD1', 'Large Van', 1, 0],
+    ['SMT3', 'Small Van', 1, 0], ['SMT3', 'Large Van', 3, 0],
+    ['SMT2', 'Large Van', 1, 0], ['SGD3', 'Large Van', 1, 0],
+  ] },
+  { nombre: 'Estafeta', cliente: 'Estafeta', metas: [
+    ['CLM', '', 5, 2], ['MXH', '', 5, 4], ['MXT', '', 1, 2],
+  ] },
+  { nombre: 'Coppel', cliente: 'Coppel', metas: [
+    ['Azcapotzalco', '', 2, 0], ['Iztapalapa', '', 5, 1],
+    [['Express Guadalajara', 'Guadalajara'], '', 5, 0], [['Express Villa Hermosa', 'Villahermosa'], '', 1, 1],
+  ] },
+  { nombre: 'Walmart', cliente: 'Walmart', metas: [
+    ['Guadalajara', '', 2, 2], ['Villahermosa', '', 1, 2],
+  ] },
+];
 
-function crearMetasMercadoLibreSDD() {
+function cargarMetasOficiales() {
   return conCandado_(() => {
     requerirAdmin_(usuarioActual_());
-    if (leer_('Programas').some(p => p.nombre === METAS_ML_SDD.nombre)) {
-      Logger.log(`Ya existe «${METAS_ML_SDD.nombre}»; no se cambió nada.`);
-      return 'Ya existía';
-    }
-    // Busca por nombre; si no existe la ciudad, el cliente o el tipo, lo crea en el catálogo
-    const idDe = (tabla, nombre) => {
-      const r = leer_(tabla).find(x => String(x.nombre).toLowerCase() === nombre.toLowerCase() ||
-        (tabla === 'TiposVehiculo' && unificado_(x.nombre) === nombre));
-      return r ? r.id : insertar_(tabla, { nombre });
+    // Busca por nombre (el primero de la lista que exista); si ninguno existe, crea el primero
+    const idDe = (tabla, nombres) => {
+      const lista = [].concat(nombres), filas = leer_(tabla);
+      for (const nombre of lista) {
+        const r = filas.find(x => String(x.nombre).toLowerCase() === nombre.toLowerCase() ||
+          (tabla === 'TiposVehiculo' && unificado_(x.nombre) === nombre));
+        if (r) return r.id;
+      }
+      return insertar_(tabla, { nombre: lista[0] });
     };
-    const creado = ahora_();
-    const programa = insertar_('Programas', {
-      nombre: METAS_ML_SDD.nombre, cliente_id: idDe('Clientes', METAS_ML_SDD.cliente), meta_total: METAS_ML_SDD.meta_total, creado_en: creado,
+    const existentes = leer_('Programas').map(p => p.nombre);
+    const hechos = [];
+    METAS_OFICIALES.filter(p => !existentes.includes(p.nombre)).forEach(p => {
+      const creado = ahora_();
+      const programa = insertar_('Programas', { nombre: p.nombre, cliente_id: idDe('Clientes', p.cliente), meta_total: p.meta_total || 0, creado_en: creado });
+      p.metas.forEach(([ciudad, tipo, objetivo, base]) => insertar_('Metas', {
+        programa_id: programa, localidad_id: idDe('Localidades', ciudad), tipo_vehiculo_id: tipo ? idDe('TiposVehiculo', tipo) : '',
+        objetivo, base, creado_en: creado,
+      }));
+      hechos.push(p.nombre);
     });
-    METAS_ML_SDD.metas.forEach(([ciudad, tipo, objetivo]) => insertar_('Metas', {
-      programa_id: programa, localidad_id: idDe('Localidades', ciudad), tipo_vehiculo_id: idDe('TiposVehiculo', tipo), objetivo, creado_en: creado,
-    }));
-    const pendientes = METAS_ML_SDD.metas.reduce((t, m) => t + m[2], 0);
-    registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, `Meta ${METAS_ML_SDD.nombre}: ${METAS_ML_SDD.meta_total} unidades, ${pendientes} pendientes`);
-    Logger.log(`Listo: ${METAS_ML_SDD.nombre} con meta de ${METAS_ML_SDD.meta_total} y ${pendientes} unidades pendientes en ${METAS_ML_SDD.metas.length} metas.`);
-    return 'Creado';
+    const resumen = hechos.length ? `Metas cargadas: ${hechos.join(', ')}` : 'Todas las metas ya existían; no se cambió nada.';
+    if (hechos.length) registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, resumen);
+    Logger.log(resumen);
+    return resumen;
   });
 }

@@ -201,10 +201,12 @@ function inicioOperando_() {
   return inicio;
 }
 
-// Metas oficiales: cada meta cuenta los cierres en cualquier vacante del cliente con
-// esa ciudad y tipo de vehículo, sin importar qué reclutador la creó. Solo cuentan los
-// proveedores que siguen en Operando y que entraron después de crear la meta; lo que ya
-// estaba cubierto antes queda en la base (meta total menos lo pendiente al crearla).
+// Metas oficiales: cada meta (cliente + ciudad + tipo de vehículo opcional) parte de lo
+// que ya llevábamos al fijarla («base») y suma los cierres nuevos en cualquier vacante del
+// cliente, sin importar qué reclutador la creó. Cierre nuevo = proveedor que sigue en
+// Operando y entró después de crear la meta. Si el programa tiene meta total mayor que la
+// suma de sus metas por ciudad (Mercado Libre: 71 contra 11 pendientes), la diferencia ya
+// está cubierta.
 function vistaProgramas_() {
   const clientes = porId_('Clientes'), localidades = porId_('Localidades'), tipos = porId_('TiposVehiculo');
   const vacantes = porId_('Vacantes');
@@ -213,26 +215,31 @@ function vistaProgramas_() {
   const metas = leer_('Metas');
   return leer_('Programas').map(p => {
     const suyas = metas.filter(m => m.programa_id === p.id).map(m => {
-      const cierres = operando.filter(a => {
+      const nuevos = operando.filter(a => {
         const v = vacantes.get(a.vacante_id);
-        return v && v.cliente_id === p.cliente_id && v.localidad_id === m.localidad_id && v.tipo_vehiculo_id === m.tipo_vehiculo_id &&
+        return v && v.cliente_id === p.cliente_id && v.localidad_id === m.localidad_id &&
+          (!m.tipo_vehiculo_id || v.tipo_vehiculo_id === m.tipo_vehiculo_id) &&
           String(desde.get(a.id) || a.fecha_operativo || '') >= String(m.creado_en);
       }).reduce((t, a) => t + a.unidades, 0);
-      const objetivo = m.objetivo || 0;
+      const objetivo = m.objetivo || 0, base = m.base || 0, llevamos = base + nuevos;
       return Object.assign({}, m, {
-        objetivo, localidad: nombreDe_(localidades, m.localidad_id), tipo_vehiculo: nombreDe_(tipos, m.tipo_vehiculo_id),
-        cierres, cubiertas: Math.min(cierres, objetivo), pendiente: Math.max(0, objetivo - cierres),
+        objetivo, base, nuevos, llevamos,
+        localidad: nombreDe_(localidades, m.localidad_id),
+        tipo_vehiculo: m.tipo_vehiculo_id ? nombreDe_(tipos, m.tipo_vehiculo_id) : 'Cualquiera',
+        cubiertas: Math.min(llevamos, objetivo), pendiente: Math.max(0, objetivo - llevamos), excedente: Math.max(0, llevamos - objetivo),
       });
     }).sort((a, b) => String(a.localidad).localeCompare(String(b.localidad), 'es') || String(a.tipo_vehiculo).localeCompare(String(b.tipo_vehiculo), 'es'));
-    const pendienteInicial = suyas.reduce((t, m) => t + m.objetivo, 0);
-    const cierresNuevos = suyas.reduce((t, m) => t + m.cubiertas, 0);
+    const sumaMetas = suyas.reduce((t, m) => t + m.objetivo, 0);
+    const meta = Math.max(p.meta_total || 0, sumaMetas);
+    const cubiertos = meta - sumaMetas + suyas.reduce((t, m) => t + m.cubiertas, 0);
     return Object.assign({}, p, {
-      cliente: nombreDe_(clientes, p.cliente_id), metas: suyas, meta_total: p.meta_total || 0,
-      pendiente_inicial: pendienteInicial, cierres_nuevos: cierresNuevos,
-      pendientes: suyas.reduce((t, m) => t + m.pendiente, 0),
-      cubiertos: Math.max(0, (p.meta_total || 0) - pendienteInicial) + cierresNuevos,
+      cliente: nombreDe_(clientes, p.cliente_id), metas: suyas, meta_fija: p.meta_total || 0, meta_total: meta, cubiertos,
+      pendientes: meta - cubiertos,
+      pendiente_inicial: suyas.reduce((t, m) => t + Math.max(0, m.objetivo - m.base), 0),
+      cierres_nuevos: suyas.reduce((t, m) => t + m.nuevos, 0),
+      avance: meta ? Math.round(cubiertos / meta * 100) : 0,
     });
-  });
+  }).sort((a, b) => b.pendientes - a.pendientes || String(a.nombre).localeCompare(String(b.nombre), 'es'));
 }
 
 function vistaBajas_() {

@@ -216,11 +216,15 @@ prueba('los tipos de vehículo duplicados se unifican sin perder vacantes', () =
 });
 
 prueba('metas oficiales: cuentan cierres de cualquier reclutador y solo del cliente', () => {
-  assert.equal(app.llamar('crearMetasMercadoLibreSDD'), 'Creado');
-  assert.equal(app.llamar('crearMetasMercadoLibreSDD'), 'Ya existía');
+  assert.match(app.llamar('cargarMetasOficiales'), /Metas cargadas: Mercado Libre SDD, Estafeta, Coppel, Walmart/);
+  assert.match(app.llamar('cargarMetasOficiales'), /ya existían/);
   let t = copia(app.llamar('cargarTodo'));
-  let p = t.programas[0];
-  assert.deepEqual([p.nombre, p.meta_total, p.pendientes, p.cubiertos, p.metas.length], ['Mercado Libre SDD', 71, 11, 60, 6]);
+  const resumen = n => { const x = copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === n); return [x.meta_total, x.cubiertos, x.pendientes]; };
+  assert.deepEqual(resumen('Estafeta'), [11, 7, 4], 'MXT lleva 2 de 1: el excedente no cuenta en el total');
+  assert.deepEqual(resumen('Coppel'), [13, 2, 11]);
+  assert.deepEqual(resumen('Walmart'), [3, 3, 0]);
+  let p = t.programas.find(q => q.nombre === 'Mercado Libre SDD');
+  assert.deepEqual([p.meta_total, p.pendientes, p.cubiertos, p.metas.length], [71, 11, 60, 6]);
 
   const id = (lista, nombre) => lista.find(x => x.nombre === nombre).id;
   const ml = id(t.clientes, 'Mercado Libre'), otro = t.clientes.find(c => c.nombre !== 'Mercado Libre').id;
@@ -233,23 +237,29 @@ prueba('metas oficiales: cuentan cierres de cualquier reclutador y solo del clie
   // La vacante propia de Antonio (3 u.) no infla la meta
   const vAntonio = vacante(ml, antonio);
   t = copia(app.llamar('cargarTodo'));
-  assert.equal(t.programas[0].pendientes, 11, 'crear vacantes no cambia la meta');
+  assert.equal(t.programas.find(q => q.nombre === 'Mercado Libre SDD').pendientes, 11, 'crear vacantes no cambia la meta');
 
   const cierre = operando(vAntonio, antonio, 'Cierre Antonio');
-  p = copia(app.llamar('cargarTodo')).programas[0];
+  p = copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === 'Mercado Libre SDD');
   assert.deepEqual([p.pendientes, p.cubiertos, p.metas.find(m => m.localidad === 'SMT3' && m.tipo_vehiculo === 'Small Van').pendiente], [10, 61, 0]);
 
   // Un segundo cierre en una meta ya cubierta no la pasa de su objetivo
   operando(vacante(ml, mayte), mayte, 'Cierre Mayte');
-  assert.equal(copia(app.llamar('cargarTodo')).programas[0].cubiertos, 61);
+  assert.equal(copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === 'Mercado Libre SDD').cubiertos, 61);
 
   // Otro cliente en la misma ciudad y vehículo no cuenta para Mercado Libre
   operando(vacante(otro, mayte), mayte, 'Cierre otro cliente');
-  assert.equal(copia(app.llamar('cargarTodo')).programas[0].pendientes, 10);
+  assert.equal(copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === 'Mercado Libre SDD').pendientes, 10);
 
   // Si el proveedor se da de baja, la unidad vuelve a pendiente... salvo que otro la cubra
   app.llamar('darDeBaja', cierre.id, { motivo: 'Renuncia del proveedor', fecha_baja: '2026-12-09' });
-  assert.equal(copia(app.llamar('cargarTodo')).programas[0].pendientes, 10, 'el cierre de Mayte sigue cubriendo SMT3 Small Van');
+  assert.equal(copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === 'Mercado Libre SDD').pendientes, 10, 'el cierre de Mayte sigue cubriendo SMT3 Small Van');
+
+  // Estafeta no fija tipo de vehículo: cuenta cualquiera
+  const estafeta = id(t.clientes, 'Estafeta'), clm = id(t.localidades, 'CLM');
+  const vClm = copia(app.llamar('guardarVacante', { cliente_id: estafeta, localidad_id: clm, tipo_vehiculo_id: sv, reclutador_id: antonio, cantidad: 1 }, null));
+  operando(vClm, antonio, 'Cierre Estafeta');
+  assert.deepEqual(resumen('Estafeta'), [11, 8, 3]);
 
   app.comoUsuario('carla@bdbcompany.com');
   falla(() => app.llamar('guardarMeta', { programa_id: p.id, localidad_id: smt3, tipo_vehiculo_id: sv, objetivo: 9 }, null), 'Solo un administrador');

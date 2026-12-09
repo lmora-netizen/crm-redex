@@ -349,7 +349,7 @@ function guardarPrograma(b, id) {
     const datos = {
       nombre: texto_(b.nombre, 'Nombre', true),
       cliente_id: entero_(b.cliente_id, 'Cliente', { min: 1, obligatorio: true }),
-      meta_total: entero_(b.meta_total, 'Meta total', { min: 0, obligatorio: true }),
+      meta_total: entero_(b.meta_total, 'Meta total', { min: 0 }) || 0,
     };
     if (!buscar_('Clientes', datos.cliente_id)) throw new Error('Alguno de los registros seleccionados ya no existe.');
     if (id) {
@@ -368,14 +368,16 @@ function guardarMeta(b, id) {
     const datos = {
       programa_id: entero_(b.programa_id, 'Programa', { min: 1, obligatorio: true }),
       localidad_id: entero_(b.localidad_id, 'Ciudad', { min: 1, obligatorio: true }),
-      tipo_vehiculo_id: entero_(b.tipo_vehiculo_id, 'Tipo de vehículo', { min: 1, obligatorio: true }),
-      objetivo: entero_(b.objetivo, 'Unidades por reclutar', { min: 0, obligatorio: true }),
+      tipo_vehiculo_id: entero_(b.tipo_vehiculo_id, 'Tipo de vehículo', { min: 1 }) || '',
+      objetivo: entero_(b.objetivo, 'Meta de unidades', { min: 1, obligatorio: true }),
+      base: entero_(b.base, 'Unidades que ya llevamos', { min: 0 }) || 0,
     };
-    if (!buscar_('Programas', datos.programa_id) || !buscar_('Localidades', datos.localidad_id) || !buscar_('TiposVehiculo', datos.tipo_vehiculo_id)) {
+    if (!buscar_('Programas', datos.programa_id) || !buscar_('Localidades', datos.localidad_id) ||
+      (datos.tipo_vehiculo_id && !buscar_('TiposVehiculo', datos.tipo_vehiculo_id))) {
       throw new Error('Alguno de los registros seleccionados ya no existe.');
     }
     const repetida = leer_('Metas').find(m => m.programa_id === datos.programa_id && m.localidad_id === datos.localidad_id &&
-      m.tipo_vehiculo_id === datos.tipo_vehiculo_id && m.id !== Number(id));
+      (m.tipo_vehiculo_id || '') === datos.tipo_vehiculo_id && m.id !== Number(id));
     if (repetida) throw new Error('Ya existe una meta para esa ciudad y tipo de vehículo; edítala en lugar de crear otra.');
     if (id) {
       if (!actualizar_('Metas', id_(id), datos)) throw new Error('Meta no encontrada');
