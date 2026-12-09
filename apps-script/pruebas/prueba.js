@@ -200,6 +200,21 @@ prueba('una pestaña creada antes recibe sola la columna de baja', () => {
   assert.equal(vieja.filas[0][11], 'fecha_baja');
 });
 
+prueba('los tipos de vehículo duplicados se unifican sin perder vacantes', () => {
+  const antes = copia(app.llamar('cargarTodo'));
+  app.comoUsuario('carla@bdbcompany.com');
+  falla(() => app.llamar('unificarTiposVehiculo'), 'Solo un administrador');
+  app.comoUsuario(ADMIN);
+  app.llamar('unificarTiposVehiculo');
+  const despues = copia(app.llamar('cargarTodo'));
+  const nombres = despues.tiposVehiculo.map(t => t.nombre);
+  assert.ok(nombres.includes('Large Van') && nombres.includes('Small Van'));
+  assert.ok(!nombres.some(n => ['LARGE VAN', 'LV', 'SV'].includes(n)));
+  assert.equal(despues.vacantes.length, antes.vacantes.length);
+  assert.ok(despues.vacantes.every(v => v.tipo_vehiculo));
+  assert.equal(app.llamar('unificarTiposVehiculo'), 'No había tipos de vehículo duplicados.');
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });
