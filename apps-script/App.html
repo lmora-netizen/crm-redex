@@ -422,7 +422,6 @@ function formVacante(v, despues) {
       { name: 'esquema', label: 'Esquema', type: 'select', opciones: valoresDistintos('esquema', ['Temporada', 'SDD', 'Spot']).map(e => ({ value: e, label: e })) },
       { name: 'cantidad', label: 'Objetivo (unidades)', type: 'number', min: 1, required: true },
       { name: 'tentativo', label: 'Tentativo de cierre', type: 'number', min: 0 },
-      { name: 'cerrados', label: 'Cerrados', type: 'number', min: 0 },
       { seccion: 'Tarifa y operación' },
       { name: 'tarifa_min', label: 'Tarifa mínima ($)', type: 'number', min: 0, step: '0.01' },
       { name: 'tarifa_max', label: 'Tarifa máxima ($)', type: 'number', min: 0, step: '0.01' },
@@ -1012,6 +1011,7 @@ function renderOnboarding(el) {
               <div class="cubierta-cab"><strong>${esc(v.cliente)} · ${esc(v.localidad)}</strong><span class="chip ok">${v.cerrados}/${v.cantidad}</span></div>
               <span class="meta">${esc(v.tipo_vehiculo)} · ${esc(nombreReclutador(v))} · inicio ${inicioTexto(v)}</span>
               <div class="cubierta-prov">${operando.map(a => `<span class="ciudad">${esc(a.proveedor)} · ${a.unidades} u.</span>`).join('') || '<span class="tenue">Sin proveedores registrados</span>'}</div>
+              <div class="cubierta-pie"><button type="button" class="btn sm boton-baja" data-accion="borrar-cubierta" data-id="${v.id}">Borrar</button></div>
             </article>`;
         }).join('') || '<p class="vacio">Aún no hay vacantes cubiertas.</p>'}
       </div>
@@ -1049,6 +1049,13 @@ function renderOnboarding(el) {
   el.onclick = e => {
     const baja = e.target.closest('[data-accion="baja"]');
     if (baja) return formBaja(datos.onboarding.find(o => o.asignacion_id === Number(baja.dataset.id)));
+    const borrar = e.target.closest('[data-accion="borrar-cubierta"]');
+    if (borrar) {
+      const v = datos.vacantes.find(x => x.id === Number(borrar.dataset.id));
+      return eliminar(`/api/vacantes/${v.id}`,
+        `¿Borrar la vacante ${nombreVacante(v)} (${v.cerrados}/${v.cantidad})? ${v.proveedores ? `También se borrarán sus ${plural(v.proveedores, 'proveedor', 'proveedores')}.` : 'No tiene proveedores registrados.'} No se puede deshacer.`,
+        'Vacante borrada');
+    }
     const c = e.target.closest('[data-vacante]');
     if (c) verVacante(Number(c.dataset.vacante));
   };
