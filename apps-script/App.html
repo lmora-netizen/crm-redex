@@ -347,6 +347,9 @@ function marcadorTablero(lista) {
 
 const barraMeta = pct => `<div class="barra"><span class="op" style="width:${Math.min(100, pct)}%"></span></div>`;
 
+// Cierres nuevos que sí cuentan: lo que llevamos (topado en la meta) menos lo que ya había
+const nuevosMeta = m => Math.max(0, m.cubiertas - Math.min(m.base, m.objetivo));
+
 // Detalle de una meta oficial (Indicadores): resumen y avance por ciudad
 function panelMeta(p) {
   return `
@@ -375,8 +378,8 @@ function panelMeta(p) {
               <td><strong>${esc(m.localidad)}</strong></td>
               <td class="${m.tipo_vehiculo_id ? '' : 'tenue'}">${esc(m.tipo_vehiculo)}</td>
               <td class="num">${m.objetivo}</td>
-              <td class="num" title="${m.base} al fijar la meta${m.nuevos ? ` + ${m.nuevos} nuevos` : ''}">${m.llevamos}${m.nuevos ? ` <small class="txt-ok">+${m.nuevos}</small>` : ''}</td>
-              <td class="num"><span class="chip ${m.pendiente ? 'alerta' : 'ok'}">${m.pendiente ? m.pendiente : (m.excedente ? `Cubierta +${m.excedente}` : 'Cubierta')}</span></td>
+              <td class="num" title="${m.base} al fijar la meta${m.nuevos ? ` + ${m.nuevos} nuevos` : ''}${m.excedente ? ` · ${m.excedente} de más, no cuentan para la meta` : ''}">${m.cubiertas}${nuevosMeta(m) ? ` <small class="txt-ok">+${nuevosMeta(m)}</small>` : ''}</td>
+              <td class="num"><span class="chip ${m.pendiente ? 'alerta' : 'ok'}">${m.pendiente ? m.pendiente : 'Cubierta'}</span></td>
               <td class="col-meta">${barraMeta(m.objetivo ? m.cubiertas / m.objetivo * 100 : 100)}</td>
               ${esAdmin() ? `<td class="acciones-fila">
                 <button class="icono" data-accion="editar-meta" data-id="${m.id}" data-programa="${p.id}" title="Editar">${ICONO.editar}</button>
