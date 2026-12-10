@@ -266,9 +266,10 @@ function gruposPorReclutador(lista, clave = 'reclutador_id') {
 
 // --- Tablero de vacantes ---
 
-function filtrarVacantes() {
+// Vacantes por cubrir con los filtros del Tablero (con incluirCubiertas, también las cubiertas)
+function filtrarVacantes(incluirCubiertas = false) {
   const { reclutador, cliente, localidad, esquema } = datos.filtros;
-  return datos.vacantes.filter(v => !vacanteCubierta(v) &&
+  return datos.vacantes.filter(v => (incluirCubiertas || !vacanteCubierta(v)) &&
     (!reclutador || (reclutador === 'equipo' ? v.reclutador_id == null : String(v.reclutador_id) === reclutador)) &&
     (!cliente || String(v.cliente_id) === cliente) &&
     (!localidad || String(v.localidad_id) === localidad) &&
@@ -488,6 +489,12 @@ function renderTablero(el) {
     </section>
     ${agrupar ? gruposPorReclutador(lista).map(g => {
       const s = statsVacantes(g.items);
+      // La efectividad del reclutador incluye las vacantes que ya cubrió (esas pasan a Onboarding)
+      const todas = filtrarVacantes(true).filter(v => (v.reclutador_id ?? null) === g.id);
+      const cubiertasRec = todas.length - g.items.length;
+      const objetivoTotal = sumar(todas, 'cantidad');
+      const cerradosTotal = sumar(todas, v => Math.min(v.cerrados, v.cantidad));
+      const efectividad = objetivoTotal ? Math.round(cerradosTotal / objetivoTotal * 100) : 0;
       const ciudades = [...new Set(g.items.map(v => v.localidad))].sort();
       return `
         <section class="panel grupo">
@@ -502,7 +509,7 @@ function renderTablero(el) {
               <div><strong>${s.objetivo}</strong><span>objetivo</span></div>
               <div><strong>${s.cerrados}</strong><span>cerrados</span></div>
               <div><strong>${s.porCubrir}</strong><span>por cubrir</span></div>
-              <div><strong class="${s.efectividad >= 100 ? 'txt-ok' : s.efectividad >= 50 ? 'txt-aviso' : 'txt-alerta'}">${s.efectividad}%</strong><span>efectividad</span></div>
+              <div title="${cerradosTotal} de ${objetivoTotal} unidades en todas sus vacantes${cubiertasRec ? ` (incluye ${plural(cubiertasRec, 'vacante cubierta', 'vacantes cubiertas')})` : ''}"><strong class="${efectividad >= 100 ? 'txt-ok' : efectividad >= 50 ? 'txt-aviso' : 'txt-alerta'}">${efectividad}%</strong><span>efectividad${cubiertasRec ? ` · incl. ${plural(cubiertasRec, 'cubierta', 'cubiertas')}` : ''}</span></div>
             </div>
           </div>
           ${tablaVacantes(g.items, false)}
