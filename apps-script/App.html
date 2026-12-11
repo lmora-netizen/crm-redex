@@ -235,6 +235,42 @@ function chipEfectividad(v) {
   return `<span class="chip ${e >= 100 ? 'ok' : e >= 50 ? 'aviso' : 'alerta'}">${e}%</span>`;
 }
 
+const altaCompleta = a => FASES_ALTA.every(([f]) => a[f] === 'Completado');
+const unidadCerrada = a => a.estado === 'Operando' || altaCompleta(a);
+const opcionesFase = valor => [...new Set(['Pendiente', 'Completado', valor].filter(Boolean))].map(x => ({ value: x, label: x }));
+
+// Las unidades de una vacante, una por una: primero las cerradas, luego en proceso y al final las por cubrir.
+// Los cierres capturados antes de que hubiera proveedores aparecen como «registrada antes».
+function unidadesVacante(v) {
+  const provs = datos.asignaciones.filter(a => a.vacante_id === v.id)
+    .sort((a, b) => unidadCerrada(b) - unidadCerrada(a) || ESTADOS.indexOf(b.estado) - ESTADOS.indexOf(a.estado));
+  const conProveedor = provs.flatMap(a => Array.from({ length: a.unidades }, (_, i) => ({ a, parte: a.unidades > 1 ? `${i + 1}/${a.unidades}` : '', cerrada: unidadCerrada(a) })));
+  const cerradasProv = conProveedor.filter(u => u.cerrada).length;
+  const previas = Math.max(0, Math.min(v.cerrados, v.cantidad) - cerradasProv);
+  const lista = [...conProveedor.filter(u => u.cerrada), ...Array.from({ length: previas }, () => ({ previa: true, cerrada: true })), ...conProveedor.filter(u => !u.cerrada)];
+  const faltan = Math.max(0, v.cantidad - lista.length);
+  return lista.concat(Array.from({ length: faltan }, () => ({ libre: true })));
+}
+
+function filaUnidades(v, columnas) {
+  const unidades = unidadesVacante(v);
+  return `
+    <tr class="fila-unidades"><td colspan="${columnas}">
+      <div class="unidades">${unidades.map((u, i) => {
+        const n = `<span class="unidad-num">U${i + 1}</span>`;
+        if (u.libre) return `<button class="unidad libre" data-accion="asignar-unidad" data-id="${v.id}">${n}<span class="unidad-prov">Por cubrir</span><span class="unidad-accion">+ Asignar</span></button>`;
+        if (u.previa) return `<div class="unidad cerrada">${n}<span class="unidad-prov">Cerrada sin proveedor en el CRM</span><span class="unidad-info"><small>Registrada antes de capturar proveedores</small><span class="chip ok">Cerrada</span></span></div>`;
+        const a = u.a;
+        return `<button class="unidad ${u.cerrada ? 'cerrada' : 'proceso'}" data-accion="editar-proveedor" data-id="${a.id}" title="Editar a ${esc(a.proveedor)}: etapa y fases de alta">
+          ${n}<span class="unidad-prov">${esc(a.proveedor)}${u.parte ? ` <small>(${u.parte})</small>` : ''}</span>
+          <span class="unidad-info"><span class="estado ${CLASE_ESTADO[a.estado]}">${a.estado}</span>
+          ${puntosAlta(a)}
+          <span class="chip ${u.cerrada ? 'ok' : ''}">${u.cerrada ? (a.estado === 'Operando' ? 'Cerrada · operando' : 'Cerrada · alta completa') : 'En proceso'}</span></span>
+        </button>`;
+      }).join('')}</div>
+    </td></tr>`;
+}
+
 // Cuatro puntos: solicitud de usuario, usuario activo y las dos capacitaciones
 function puntosAlta(v) {
   return `<span class="puntos-alta">${FASES_ALTA.map(([campo, etiqueta]) => {
@@ -289,13 +325,13 @@ function filaVacante(v, conReclutador) {
       <td class="num">${v.tentativo}</td>
       <td class="num"><strong>${v.cerrados}</strong></td>
       <td class="col-efectividad">${chipEfectividad(v)}${barraCobertura(v, { leyenda: false })}</td>
-      <td>${puntosAlta(v)}</td>
       <td class="acciones-fila">
         <button class="icono" data-accion="ver-vacante" data-id="${v.id}" title="Ver detalle y proveedores (${v.proveedores})">${ICONO.ver}<span class="contador">${v.proveedores}</span></button>
         <button class="icono" data-accion="editar-vacante" data-id="${v.id}" title="Editar">${ICONO.editar}</button>
         <button class="icono peligro" data-accion="borrar-vacante" data-id="${v.id}" title="Eliminar">${ICONO.borrar}</button>
       </td>
-    </tr>`;
+    </tr>
+    ${filaUnidades(v, conReclutador ? 11 : 10)}`;
 }
 
 function tablaVacantes(lista, conReclutador) {
@@ -306,9 +342,9 @@ function tablaVacantes(lista, conReclutador) {
           ${conReclutador ? '<th>Reclutador</th>' : ''}
           <th>Ciudad</th><th>Cliente</th><th>Vehículo / esquema</th><th>Tarifa</th><th>Vigencia</th>
           <th class="num">Objetivo</th><th class="num">Tentativo</th><th class="num">Cerrados</th><th>Efectividad</th>
-          <th title="Solicitud de usuario · Usuario activo · Capacitación LP · Capacitación conciliación">Alta</th><th></th>
+<th></th>
         </tr></thead>
-        <tbody>${lista.map(v => filaVacante(v, conReclutador)).join('') || `<tr><td colspan="12" class="vacio">No hay vacantes con estos filtros.</td></tr>`}</tbody>
+        <tbody>${lista.map(v => filaVacante(v, conReclutador)).join('') || `<tr><td colspan="11" class="vacio">No hay vacantes con estos filtros.</td></tr>`}</tbody>
       </table>
     </div>`;
 }
@@ -537,6 +573,8 @@ function renderTablero(el) {
     const v = datos.vacantes.find(x => x.id === Number(b.dataset.id));
     if (accionMeta(b)) return;
     if (b.dataset.accion === 'nueva-vacante') formVacante();
+    if (b.dataset.accion === 'editar-proveedor') return formAsignacion(datos.asignaciones.find(a => a.id === Number(b.dataset.id)));
+    if (b.dataset.accion === 'asignar-unidad') return formAsignacion(null, { vacanteId: v.id });
     if (b.dataset.accion === 'ver-vacante') verVacante(v.id);
     if (b.dataset.accion === 'editar-vacante') formVacante(v);
     if (b.dataset.accion === 'borrar-vacante') {
@@ -548,11 +586,6 @@ function renderTablero(el) {
 }
 
 function formVacante(v, despues) {
-  const opcionesAlta = campo => {
-    const base = ['Pendiente', 'Completado'];
-    if (v?.[campo] && !base.includes(v[campo])) base.push(v[campo]);
-    return base.map(x => ({ value: x, label: x }));
-  };
   abrirFormulario({
     titulo: v ? `Editar vacante · ${nombreVacante(v)}` : 'Nueva vacante',
     ancho: true,
@@ -581,8 +614,6 @@ function formVacante(v, despues) {
       { seccion: 'Seguimiento' },
       { name: 'notas', label: 'Comentarios', type: 'textarea', ancho: true },
       { name: 'seguimiento', label: 'Seguimiento proveedor', type: 'textarea', ancho: true },
-      { seccion: 'Alta y capacitación' },
-      ...FASES_ALTA.map(([name, label]) => ({ name, label, type: 'select', vacio: '—', opciones: opcionesAlta(name) })),
     ],
     guardar: d => v ? api('PUT', `/api/vacantes/${v.id}`, d) : api('POST', '/api/vacantes', d),
     exito: v ? 'Vacante actualizada' : 'Vacante creada',
@@ -627,12 +658,9 @@ function verVacante(id) {
           ${dato('Comentarios', esc(v.notas ?? '').replace(/\n/g, '<br>'))}
           ${dato('Seguimiento proveedor', esc(v.seguimiento ?? '').replace(/\n/g, '<br>'))}
         </div>
-        <div class="alta-lista">
-          ${FASES_ALTA.map(([campo, etiqueta]) => `<span class="chip ${v[campo] === 'Completado' ? 'ok' : v[campo] ? 'aviso' : ''}">${etiqueta}: ${esc(v[campo] ?? 'Sin dato')}</span>`).join('')}
-        </div>
         <h4 class="seccion-form">Proveedores en pipeline</h4>
         <table class="tabla compacta">
-          <thead><tr><th>Proveedor</th><th>Reclutador</th><th class="num">Unidades</th><th>Disponibilidad</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Proveedor</th><th>Reclutador</th><th class="num">Unidades</th><th>Disponibilidad</th><th>Estado</th><th>Alta</th><th></th></tr></thead>
           <tbody>
             ${asignados.map(a => `
               <tr>
@@ -641,11 +669,12 @@ function verVacante(id) {
                 <td class="num">${a.unidades}</td>
                 <td>${fmt(a.fecha_disponibilidad)}</td>
                 <td><span class="estado ${CLASE_ESTADO[a.estado]}">${a.estado}</span></td>
+                <td>${puntosAlta(a)}${unidadCerrada(a) ? ' <span class="chip ok">Cerrada</span>' : ''}</td>
                 <td class="acciones-fila">
                   <button class="icono" data-accion="editar" data-id="${a.id}" title="Editar">${ICONO.editar}</button>
                   <button class="icono peligro" data-accion="borrar" data-id="${a.id}" title="Eliminar">${ICONO.borrar}</button>
                 </td>
-              </tr>`).join('') || '<tr><td colspan="6" class="vacio">Aún no hay proveedores registrados en el pipeline para esta vacante.</td></tr>'}
+              </tr>`).join('') || '<tr><td colspan="7" class="vacio">Aún no hay proveedores registrados en el pipeline para esta vacante.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -916,6 +945,8 @@ function formAsignacion(a, { vacanteId, despues, prospecto } = {}) {
       { name: 'fecha_disponibilidad', label: 'Fecha de disponibilidad', type: 'date', required: true },
       { name: 'estado', label: 'Etapa', type: 'select', required: true, opciones: ESTADOS.map(e => ({ value: e, label: e })) },
       { name: 'notas', label: 'Notas', type: 'textarea' },
+      { seccion: 'Alta y capacitación · con las 4 en «Completado» la unidad cuenta como cerrada' },
+      ...FASES_ALTA.map(([name, label]) => ({ name, label, type: 'select', vacio: '—', opciones: opcionesFase(a?.[name]) })),
     ],
     guardar: async d => {
       if (a) return api('PUT', `/api/asignaciones/${a.id}`, d);

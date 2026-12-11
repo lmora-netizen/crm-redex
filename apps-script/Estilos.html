@@ -486,4 +486,24 @@ label.btn { display: inline-block; }
 .evento-texto small.txt-ok { color: inherit; }
 .resumen-seguimiento { padding: 10px 18px 14px; border-top: 1px dashed var(--borde); font-size: 13px; display: grid; gap: 6px; }
 .resumen-seguimiento > span { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* --- Unidades de cada vacante --- */
+.tabla-vacantes tr.fila-unidades td { padding: 0 12px 12px; border-top: 0; background: transparent; }
+.tabla-vacantes tr.clic td { border-bottom: 0; }
+.unidades { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 6px; }
+.unidad { font: inherit; text-align: left; display: grid; grid-template-columns: 28px 1fr; column-gap: 6px; row-gap: 4px; align-items: center;
+  padding: 6px 10px; border: 1px solid var(--borde); border-left: 4px solid var(--borde); border-radius: 8px; background: #fff; cursor: pointer; font-size: 12.5px; }
+.unidad:hover { box-shadow: 0 2px 8px rgba(0,0,0,.07); }
+.unidad.cerrada { border-left-color: var(--verde); background: var(--verde-suave); }
+.unidad.proceso { border-left-color: var(--ambar); }
+.unidad.libre { border-style: dashed; border-left-style: solid; border-left-color: var(--rojo); color: var(--tenue); grid-template-columns: 28px 1fr auto; }
+.unidad.cerrada:not(button) { cursor: default; }
+.unidad-info { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.unidad-info small { color: var(--tenue); }
+.unidad-num { font-weight: 700; color: var(--tenue); }
+.unidad-prov { font-weight: 600; color: var(--texto); }
+.unidad.libre .unidad-prov { color: var(--tenue); font-weight: 500; }
+.unidad-accion { color: var(--primario); font-weight: 600; }
+.unidad .estado { font-size: 11px; }
+.unidad .chip { font-size: 11px; white-space: nowrap; }
 </style>
