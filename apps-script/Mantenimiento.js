@@ -106,3 +106,29 @@ function cargarMetasOficiales() {
     return resumen;
   });
 }
+
+// Antes las 4 fases de alta se capturaban en la vacante; ahora van en cada proveedor.
+// Copia el alta de cada vacante a sus proveedores activos que no estén en Operando y no
+// tengan alta propia. Se puede ejecutar varias veces: lo que ya se pasó no se toca.
+function pasarAltaAProveedores() {
+  return conCandado_(() => {
+    requerirAdmin_(usuarioActual_());
+    const vacantes = porId_('Vacantes');
+    let copiados = 0, cerrados = 0;
+    leer_('Proveedores').filter(a => activo_(a) && a.estado !== 'Operando' && !FASES_ALTA_.some(f => a[f])).forEach(a => {
+      const v = vacantes.get(a.vacante_id);
+      if (!v || !FASES_ALTA_.some(f => v[f])) return;
+      const alta = {};
+      FASES_ALTA_.forEach(f => { alta[f] = v[f] || ''; });
+      if (altaCompleta_(alta)) { alta.fecha_cierre = ahora_(); cerrados++; }
+      actualizar_('Proveedores', a.id, alta);
+      copiados++;
+    });
+    const resumen = copiados
+      ? `Alta copiada a ${copiados} proveedores; ${cerrados} quedaron cerrados por tener las 4 fases completas.`
+      : 'No había alta por copiar.';
+    if (copiados) registrar_({ nombre: 'Mantenimiento' }, 'mantenimiento', {}, resumen);
+    Logger.log(resumen);
+    return resumen;
+  });
+}

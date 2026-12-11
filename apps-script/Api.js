@@ -107,6 +107,8 @@ function leerVacante_(b) {
     capacitacion_lp: texto_(b.capacitacion_lp, 'Capacitación LP'),
     capacitacion_conciliacion: texto_(b.capacitacion_conciliacion, 'Capacitación conciliación'),
   };
+  // El alta ahora se captura en cada proveedor; la de la vacante solo se conserva
+  FASES_ALTA_.forEach(f => { if (b[f] === undefined) delete datos[f]; });
   const existe = (tabla, valor) => valor === null || buscar_(tabla, valor);
   if (!existe('Clientes', datos.cliente_id) || !existe('Localidades', datos.localidad_id) ||
       !existe('TiposVehiculo', datos.tipo_vehiculo_id) || !existe('Reclutadores', datos.reclutador_id)) {
@@ -174,6 +176,8 @@ function leerAsignacion_(b) {
     estado: b.estado,
     notas: texto_(b.notas, 'Notas'),
   };
+  // Las fases de alta solo cambian si vienen en la petición
+  FASES_ALTA_.forEach(f => { if (b[f] !== undefined) datos[f] = texto_(b[f], 'Fase de alta'); });
   if (!buscar_('Vacantes', datos.vacante_id) || !buscar_('Reclutadores', datos.reclutador_id)) {
     throw new Error('Alguno de los registros seleccionados ya no existe.');
   }
@@ -192,6 +196,7 @@ function guardarAsignacion(b, id) {
     if (!id) {
       const nuevo = insertar_('Proveedores', Object.assign({}, datos, {
         creado_en: dia_(), actualizado_en: ahora_(), fecha_operativo: datos.estado === 'Operando' ? dia_() : null,
+        fecha_cierre: cerrada_(datos) ? ahora_() : null,
       }));
       cambiarTramo_(nuevo, datos.estado);
       asegurarOnboarding_(nuevo, datos);
@@ -205,13 +210,18 @@ function guardarAsignacion(b, id) {
     if (!antes) throw new Error('Proveedor no encontrado');
     const pasaAOperando = datos.estado === 'Operando' && antes.estado !== 'Operando';
     const fechaOperativo = datos.estado !== 'Operando' ? null : pasaAOperando ? dia_() : antes.fecha_operativo || dia_();
-    actualizar_('Proveedores', antes.id, Object.assign({}, datos, { fecha_operativo: fechaOperativo, actualizado_en: ahora_() }));
+    const despues = Object.assign({}, antes, datos);
+    const fechaCierre = !cerrada_(despues) ? null : cerrada_(antes) ? antes.fecha_cierre || ahora_() : ahora_();
+    actualizar_('Proveedores', antes.id, Object.assign({}, datos, { fecha_operativo: fechaOperativo, fecha_cierre: fechaCierre, actualizado_en: ahora_() }));
     if (antes.estado !== datos.estado) cambiarTramo_(antes.id, datos.estado);
     asegurarOnboarding_(antes.id, datos);
     ajustarCerrados_(antes.vacante_id, -aporte_(antes));
     ajustarCerrados_(datos.vacante_id, aporte_(datos));
     const a = asignacionPorId_(antes.id);
-    if (antes.estado !== a.estado) {
+    if (!cerrada_(antes) && altaCompleta_(a) && a.estado !== 'Operando') {
+      registrar_(usuario, 'alta_completa', { vacante_id: a.vacante_id, asignacion_id: a.id, reclutador_id: a.reclutador_id, ant: antes.estado, nuevo: 'Alta completa' },
+        `${a.proveedor} completó su alta: ${a.unidades} u. cerrada${a.unidades > 1 ? 's' : ''} en ${a.cliente} · ${a.localidad}`);
+    } else if (antes.estado !== a.estado) {
       const detalle = pasaAOperando ? ` (${a.unidades} u., cerrado en ${diasDesde_(a.creado_en || dia_())} días)` : '';
       registrar_(usuario, 'cambio_estado', { vacante_id: a.vacante_id, asignacion_id: a.id, reclutador_id: a.reclutador_id, ant: antes.estado, nuevo: a.estado },
         `${a.proveedor} pasó de ${antes.estado} a ${a.estado}${detalle}`);
@@ -428,7 +438,7 @@ function resumenDelDia(fecha) {
         asignacion_id: b.asignacion_id, proveedor: a ? a.proveedor : null, unidades: a ? a.unidades : 0,
         cliente: v ? nombreDe_(ctx.clientes, v.cliente_id) : null, localidad: v ? nombreDe_(ctx.localidades, v.localidad_id) : null,
         tipo_vehiculo: v ? nombreDe_(ctx.tipos, v.tipo_vehiculo_id) : null,
-        meta: b.estado_nuevo === 'Operando' ? metaDe(v) : null,
+        meta: b.estado_nuevo === 'Operando' || b.estado_nuevo === 'Alta completa' ? metaDe(v) : null,
       };
     })
     .sort((x, y) => x.hora.localeCompare(y.hora) || x.id - y.id);

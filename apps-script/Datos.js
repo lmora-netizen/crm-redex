@@ -16,7 +16,9 @@ const ESQUEMA = {
     'fecha_arranque', 'inicio_inmediato', 'fecha_termino', 'notas', 'seguimiento', 'solicitud_usuario', 'usuario_activo',
     'capacitacion_lp', 'capacitacion_conciliacion', 'creado_en'],
   Proveedores: ['id', 'vacante_id', 'reclutador_id', 'proveedor', 'unidades', 'fecha_disponibilidad', 'estado', 'notas',
-    'actualizado_en', 'creado_en', 'fecha_operativo', 'fecha_baja'],
+    'actualizado_en', 'creado_en', 'fecha_operativo', 'fecha_baja',
+    // Alta del proveedor con el cliente; con las 4 fases en «Completado» su unidad cuenta como cerrada
+    'solicitud_usuario', 'usuario_activo', 'capacitacion_lp', 'capacitacion_conciliacion', 'fecha_cierre'],
   Etapas: ['id', 'asignacion_id', 'etapa', 'desde', 'hasta'],
   Onboarding: ['asignacion_id', 'fecha_ingreso', 's1_rendimiento', 's1_calificacion', 's1_comentario',
     's2_rendimiento', 's2_calificacion', 's2_comentario'],

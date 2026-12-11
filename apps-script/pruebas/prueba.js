@@ -283,6 +283,46 @@ prueba('el resumen del día atribuye cada movimiento a su reclutador y marca los
   app.comoUsuario(ADMIN);
 });
 
+prueba('una unidad se cierra cuando su proveedor completa las 4 fases de alta', () => {
+  let t = copia(app.llamar('cargarTodo'));
+  const ml = t.clientes.find(c => c.nombre === 'Mercado Libre').id;
+  const sgd1 = t.localidades.find(l => l.nombre === 'SGD1').id, sv = t.tiposVehiculo.find(x => x.nombre === 'Small Van').id;
+  const rec = t.reclutadores[0].id;
+  const v = copia(app.llamar('guardarVacante', { cliente_id: ml, localidad_id: sgd1, tipo_vehiculo_id: sv, reclutador_id: rec, cantidad: 3 }, null));
+  const base = { vacante_id: v.id, reclutador_id: rec, unidades: 1, fecha_disponibilidad: '2026-12-10', estado: 'Firma de contrato' };
+  const uno = copia(app.llamar('guardarAsignacion', Object.assign({ proveedor: 'Alta Uno' }, base), null));
+  copia(app.llamar('guardarAsignacion', Object.assign({ proveedor: 'Alta Dos' }, base), null));
+  const vista = () => copia(app.llamar('cargarTodo')).vacantes.find(x => x.id === v.id);
+  const pendienteSgd1 = () => copia(app.llamar('cargarTodo')).programas.find(p => p.nombre === 'Mercado Libre SDD')
+    .metas.find(m => m.localidad === 'SGD1' && m.tipo_vehiculo === 'Small Van').pendiente;
+  assert.deepEqual([vista().cerrados, vista().unidades_en_proceso], [0, 2]);
+  const antesMeta = pendienteSgd1();
+
+  // Tres fases no bastan; con la cuarta la unidad se cierra sin esperar a Operando
+  const alta = { solicitud_usuario: 'Completado', usuario_activo: 'Completado', capacitacion_lp: 'Completado', capacitacion_conciliacion: 'Pendiente' };
+  app.llamar('guardarAsignacion', Object.assign({}, uno, alta), uno.id);
+  assert.equal(vista().cerrados, 0);
+  app.llamar('guardarAsignacion', Object.assign({}, uno, alta, { capacitacion_conciliacion: 'Completado' }), uno.id);
+  assert.deepEqual([vista().cerrados, vista().unidades_en_proceso], [1, 1], 'cierra 1 de 3 y la vacante sigue abierta');
+  assert.equal(pendienteSgd1(), Math.max(0, antesMeta - 1), 'cuenta para la meta de SGD1');
+
+  // Cambiar solo la etapa (como al arrastrar en el pipeline) conserva el alta
+  app.llamar('guardarAsignacion', Object.assign({}, base, { proveedor: 'Alta Uno', estado: 'Operando' }), uno.id);
+  const guardado = copia(app.llamar('cargarTodo')).asignaciones.find(a => a.id === uno.id);
+  assert.equal(guardado.capacitacion_conciliacion, 'Completado');
+  assert.equal(vista().cerrados, 1, 'al pasar a Operando no se cuenta dos veces');
+
+  const hoy = app.contexto.Utilities.formatDate(new Date(), 'America/Mexico_City', 'yyyy-MM-dd');
+  const ev = copia(app.llamar('resumenDelDia', hoy)).eventos.find(e => e.tipo === 'alta_completa' && e.descripcion.includes('Alta Uno'));
+  assert.equal(ev.meta, 'Mercado Libre SDD');
+
+  // El alta que estaba en la vacante pasa a sus proveedores en proceso
+  app.llamar('guardarVacante', Object.assign({}, v, { solicitud_usuario: 'Completado', usuario_activo: 'Completado', capacitacion_lp: 'Completado', capacitacion_conciliacion: 'Completado' }), v.id);
+  assert.match(app.llamar('pasarAltaAProveedores'), /Alta copiada a \d+ proveedores/);
+  assert.deepEqual([vista().cerrados, vista().unidades_en_proceso], [2, 0]);
+  assert.match(app.llamar('pasarAltaAProveedores'), /No había alta por copiar/);
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });

@@ -102,7 +102,15 @@ function ajustarCerrados_(vacanteId, delta) {
   if (v) actualizar_('Vacantes', vacanteId, { cerrados: Math.max(0, (v.cerrados || 0) + delta) });
 }
 
+// Una unidad está cerrada cuando su proveedor completó las 4 fases de alta o ya está en Operando
+const FASES_ALTA_ = ['solicitud_usuario', 'usuario_activo', 'capacitacion_lp', 'capacitacion_conciliacion'];
+const altaCompleta_ = a => FASES_ALTA_.every(f => a[f] === 'Completado');
+const cerrada_ = a => !!a && (a.estado === 'Operando' || altaCompleta_(a));
+// El contador «cerrados» guardado en la vacante sigue sumando solo Operando (trae cierres
+// capturados antes de que hubiera proveedores); las unidades con alta completa que aún no
+// operan se suman al mostrarlo.
 const aporte_ = a => (a && a.estado === 'Operando' ? a.unidades : 0);
+const cerradasPorAlta_ = a => (a && a.estado !== 'Operando' && altaCompleta_(a) ? a.unidades : 0);
 
 const diasDesde_ = desde => Math.max(0, Math.round((new Date(dia_()) - new Date(String(desde).slice(0, 10))) / 86400000));
 
@@ -122,11 +130,11 @@ function vistaVacantes_() {
   return leer_('Vacantes').map(v => {
     const suyas = asignaciones.filter(a => a.vacante_id === v.id);
     return Object.assign({}, v, {
-      cerrados: v.cerrados || 0, tentativo: v.tentativo || 0, inicio_inmediato: v.inicio_inmediato || 0,
+      cerrados: (v.cerrados || 0) + suyas.reduce((t, a) => t + cerradasPorAlta_(a), 0), tentativo: v.tentativo || 0, inicio_inmediato: v.inicio_inmediato || 0,
       cliente: nombreDe_(clientes, v.cliente_id), localidad: nombreDe_(localidades, v.localidad_id),
       tipo_vehiculo: nombreDe_(tipos, v.tipo_vehiculo_id), reclutador: nombreDe_(recs, v.reclutador_id),
       unidades_operativas: suyas.filter(a => a.estado === 'Operando').reduce((t, a) => t + a.unidades, 0),
-      unidades_en_proceso: suyas.filter(a => a.estado !== 'Operando').reduce((t, a) => t + a.unidades, 0),
+      unidades_en_proceso: suyas.filter(a => !cerrada_(a)).reduce((t, a) => t + a.unidades, 0),
       proveedores: suyas.length,
     });
   }).sort((a, b) =>
@@ -211,7 +219,7 @@ function vistaProgramas_() {
   const clientes = porId_('Clientes'), localidades = porId_('Localidades'), tipos = porId_('TiposVehiculo');
   const vacantes = porId_('Vacantes');
   const desde = inicioOperando_();
-  const operando = leer_('Proveedores').filter(a => activo_(a) && a.estado === 'Operando');
+  const operando = leer_('Proveedores').filter(a => activo_(a) && cerrada_(a));
   const metas = leer_('Metas');
   return leer_('Programas').map(p => {
     const suyas = metas.filter(m => m.programa_id === p.id).map(m => {
@@ -219,7 +227,7 @@ function vistaProgramas_() {
         const v = vacantes.get(a.vacante_id);
         return v && v.cliente_id === p.cliente_id && v.localidad_id === m.localidad_id &&
           (!m.tipo_vehiculo_id || v.tipo_vehiculo_id === m.tipo_vehiculo_id) &&
-          String(desde.get(a.id) || a.fecha_operativo || '') >= String(m.creado_en);
+          String(a.fecha_cierre || desde.get(a.id) || a.fecha_operativo || '') >= String(m.creado_en);
       }).reduce((t, a) => t + a.unidades, 0);
       const objetivo = m.objetivo || 0, base = m.base || 0, llevamos = base + nuevos;
       return Object.assign({}, m, {
