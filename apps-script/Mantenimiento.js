@@ -132,3 +132,52 @@ function pasarAltaAProveedores() {
     return resumen;
   });
 }
+
+// Corte de metas: fija lo que queda pendiente hoy en un programa. Las ciudades de la lista
+// quedan con esas unidades por reclutar; las que no aparecen se marcan como cubiertas. Los
+// cierres nuevos se cuentan desde este corte. Ejecutarla otra vez el mismo día no cambia nada.
+const CORTE_METAS = {
+  programa: 'Mercado Libre SDD',
+  fecha: '2026-12-14',
+  pendientes: [
+    // [ciudad, tipo de vehículo, unidades pendientes]
+    ['SGD1', 'Small Van', 2],
+    ['SMT3', 'Large Van', 3],
+    ['SMT3', 'Small Van', 2],
+    ['SMT2', 'Large Van', 1],
+  ],
+};
+
+function aplicarCorteMetas() {
+  return conCandado_(() => {
+    requerirAdmin_(usuarioActual_());
+    const programa = leer_('Programas').find(p => p.nombre === CORTE_METAS.programa);
+    if (!programa) throw new Error(`No existe el programa «${CORTE_METAS.programa}».`);
+    const idDe = (tabla, nombre) => {
+      const r = leer_(tabla).find(x => String(x.nombre).toLowerCase() === nombre.toLowerCase() ||
+        (tabla === 'TiposVehiculo' && unificado_(x.nombre) === nombre));
+      return r ? r.id : insertar_(tabla, { nombre });
+    };
+    const lista = CORTE_METAS.pendientes.map(([ciudad, tipo, n]) => ({ localidad_id: idDe('Localidades', ciudad), tipo_vehiculo_id: idDe('TiposVehiculo', tipo), n }));
+    const metas = leer_('Metas').filter(m => m.programa_id === programa.id);
+    const marca = `Corte del ${CORTE_METAS.fecha} de ${CORTE_METAS.programa}`;
+    if (leer_('Bitacora').some(b => b.tipo === 'meta' && String(b.descripcion).startsWith(marca))) {
+      Logger.log('Este corte ya estaba aplicado; no se cambió nada.');
+      return 'Ya estaba aplicado';
+    }
+    const creado = ahora_();
+    const usadas = new Set();
+    lista.forEach(p => {
+      const m = metas.find(x => x.localidad_id === p.localidad_id && (x.tipo_vehiculo_id || '') === p.tipo_vehiculo_id);
+      if (m) { actualizar_('Metas', m.id, { objetivo: p.n, base: 0, creado_en: creado }); usadas.add(m.id); }
+      else insertar_('Metas', { programa_id: programa.id, localidad_id: p.localidad_id, tipo_vehiculo_id: p.tipo_vehiculo_id, objetivo: p.n, base: 0, creado_en: creado });
+    });
+    // Lo que no está en la lista ya se cubrió
+    metas.filter(m => !usadas.has(m.id)).forEach(m => actualizar_('Metas', m.id, { base: m.objetivo || 0, creado_en: creado }));
+    const pendientes = lista.reduce((t, p) => t + p.n, 0);
+    const resumen = `${marca}: ${pendientes} unidades pendientes en ${lista.length} ciudades; ${metas.length - usadas.size} marcadas como cubiertas.`;
+    registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, resumen);
+    Logger.log(resumen);
+    return resumen;
+  });
+}

@@ -323,6 +323,16 @@ prueba('una unidad se cierra cuando su proveedor completa las 4 fases de alta', 
   assert.match(app.llamar('pasarAltaAProveedores'), /No había alta por copiar/);
 });
 
+prueba('el corte de metas fija lo pendiente y da por cubierto lo que no aparece', () => {
+  assert.match(app.llamar('aplicarCorteMetas'), /8 unidades pendientes en 4 ciudades; 2 marcadas como cubiertas/);
+  const p = copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === 'Mercado Libre SDD');
+  assert.deepEqual([p.meta_total, p.cubiertos + p.pendientes, p.pendiente_inicial], [71, 71, 8]);
+  const fila = (ciudad, tipo) => p.metas.find(m => m.localidad === ciudad && m.tipo_vehiculo === tipo);
+  assert.deepEqual([fila('SGD1', 'Small Van'), fila('SMT3', 'Small Van'), fila('SMT3', 'Large Van'), fila('SMT2', 'Large Van')].map(m => [m.objetivo, m.base]), [[2, 0], [2, 0], [3, 0], [1, 0]]);
+  assert.deepEqual([fila('SGD1', 'Large Van').pendiente, fila('SGD3', 'Large Van').pendiente], [0, 0]);
+  assert.equal(app.llamar('aplicarCorteMetas'), 'Ya estaba aplicado');
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });
