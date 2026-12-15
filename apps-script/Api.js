@@ -20,6 +20,7 @@ function cargarTodo() {
     prospectos: vistaProspectos_(),
     bajas: vistaBajas_(),
     programas: vistaProgramas_(),
+    proximos: vistaProximos_(),
     usuarios: usuario.rol === 'admin' ? vistaUsuarios_() : [],
   };
 }
@@ -28,7 +29,8 @@ function cargarTodo() {
 // viaje al servidor en lugar de dos (guardar y luego recargar).
 const ACCIONES_ = ['guardarCatalogo', 'borrarCatalogo', 'guardarVacante', 'borrarVacante', 'guardarAsignacion', 'borrarAsignacion',
   'guardarOnboarding', 'guardarProspecto', 'borrarProspecto', 'guardarUsuario', 'borrarUsuario',
-  'darDeBaja', 'guardarBaja', 'cerrarBaja', 'reabrirBaja', 'guardarPrograma', 'guardarMeta', 'borrarMeta'];
+  'darDeBaja', 'guardarBaja', 'cerrarBaja', 'reabrirBaja', 'guardarPrograma', 'guardarMeta', 'borrarMeta',
+  'guardarProximo', 'borrarProximo'];
 
 function accionYCargar(nombre, args) {
   if (ACCIONES_.indexOf(nombre) < 0) throw new Error('Acción no disponible: ' + nombre);
@@ -75,7 +77,7 @@ function borrarCatalogo(ruta, id) {
     const n = id_(id);
     const campo = catalogoDe_(ruta).uso[0];
     const enUso = leer_('Vacantes').some(v => v[campo] === n) || (ruta === 'reclutadores' && leer_('Proveedores').some(a => a.reclutador_id === n)) ||
-      leer_('Metas').some(m => m[campo] === n) || (ruta === 'clientes' && leer_('Programas').some(p => p.cliente_id === n));
+      leer_('Metas').some(m => m[campo] === n) || leer_('ProximosIngresos').some(p => p[campo] === n) || (ruta === 'clientes' && leer_('Programas').some(p => p.cliente_id === n));
     if (enUso) throw new Error('No se puede eliminar: el registro está en uso por vacantes o proveedores.');
     if (!borrar_(tabla, n)) throw new Error('Registro no encontrado');
     if (ruta === 'reclutadores') {
@@ -458,6 +460,45 @@ function resumenDelDia(fecha) {
     })
     .sort((x, y) => x.hora.localeCompare(y.hora) || x.id - y.id);
   return { fecha: dia, eventos };
+}
+
+// --- Próximos ingresos ---
+
+function guardarProximo(b, id) {
+  return conCandado_(() => {
+    const usuario = usuarioActual_();
+    const datos = {
+      cliente_id: entero_(b.cliente_id, 'Cliente', { min: 1, obligatorio: true }),
+      localidad_id: entero_(b.localidad_id, 'Ciudad', { min: 1, obligatorio: true }),
+      tipo_vehiculo_id: entero_(b.tipo_vehiculo_id, 'Tipo de vehículo', { min: 1, obligatorio: true }),
+      unidades: entero_(b.unidades, 'Unidades', { min: 1, obligatorio: true }),
+      fecha_estimada: fecha_(b.fecha_estimada, 'Fecha estimada'),
+      proveedor: texto_(b.proveedor, 'Proveedor'),
+      notas: texto_(b.notas, 'Notas'),
+    };
+    if (!buscar_('Clientes', datos.cliente_id) || !buscar_('Localidades', datos.localidad_id) || !buscar_('TiposVehiculo', datos.tipo_vehiculo_id)) {
+      throw new Error('Alguno de los registros seleccionados ya no existe.');
+    }
+    if (id) {
+      if (!actualizar_('ProximosIngresos', id_(id), datos)) throw new Error('Próximo ingreso no encontrado');
+      return vistaProximos_().find(p => p.id === Number(id));
+    }
+    const nuevo = insertar_('ProximosIngresos', Object.assign({}, datos, { creado_en: ahora_() }));
+    const p = vistaProximos_().find(x => x.id === nuevo);
+    registrar_(usuario, 'proximo', {}, `Próximo ingreso: ${p.unidades} u. ${p.tipo_vehiculo} en ${p.cliente} · ${p.localidad}`);
+    return p;
+  });
+}
+
+// Se quita cuando la unidad ya ingresó o ya no va a ingresar
+function borrarProximo(id) {
+  return conCandado_(() => {
+    const usuario = usuarioActual_();
+    const p = vistaProximos_().find(x => x.id === Number(id));
+    if (!p || !borrar_('ProximosIngresos', p.id)) throw new Error('Próximo ingreso no encontrado');
+    registrar_(usuario, 'proximo', {}, `Próximo ingreso retirado: ${p.unidades} u. ${p.tipo_vehiculo} en ${p.cliente} · ${p.localidad}`);
+    return true;
+  });
 }
 
 // --- Prospectos sin vacante ---

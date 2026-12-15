@@ -250,6 +250,13 @@ function vistaProgramas_() {
   }).sort((a, b) => b.pendientes - a.pendientes || String(a.nombre).localeCompare(String(b.nombre), 'es'));
 }
 
+function vistaProximos_() {
+  const clientes = porId_('Clientes'), localidades = porId_('Localidades'), tipos = porId_('TiposVehiculo');
+  return leer_('ProximosIngresos').map(p => Object.assign({}, p, {
+    cliente: nombreDe_(clientes, p.cliente_id), localidad: nombreDe_(localidades, p.localidad_id), tipo_vehiculo: nombreDe_(tipos, p.tipo_vehiculo_id),
+  })).sort((a, b) => String(a.fecha_estimada || '9999').localeCompare(String(b.fecha_estimada || '9999')) || a.id - b.id);
+}
+
 function vistaBajas_() {
   const recs = porId_('Reclutadores');
   return leer_('Bajas').map(b => Object.assign({}, b, {

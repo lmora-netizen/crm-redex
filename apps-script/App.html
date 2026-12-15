@@ -39,6 +39,7 @@ const datos = {
   prospectos: [],
   bajas: [],
   programas: [],
+  proximos: [],
   filtrosBajas: { estatus: '', motivo: '', zona: '' },
   agruparTablero: true,
   vistaPipeline: 'reclutador',
@@ -109,7 +110,8 @@ function servidor(funcion, ...args) {
 // cargar() lo usa sin volver a pedirlo
 const ACCIONES = ['guardarCatalogo', 'borrarCatalogo', 'guardarVacante', 'borrarVacante', 'guardarAsignacion', 'borrarAsignacion',
   'guardarOnboarding', 'guardarProspecto', 'borrarProspecto', 'guardarUsuario', 'borrarUsuario',
-  'darDeBaja', 'guardarBaja', 'cerrarBaja', 'reabrirBaja', 'guardarPrograma', 'guardarMeta', 'borrarMeta'];
+  'darDeBaja', 'guardarBaja', 'cerrarBaja', 'reabrirBaja', 'guardarPrograma', 'guardarMeta', 'borrarMeta',
+  'guardarProximo', 'borrarProximo'];
 let todoListo = null;
 
 async function accion(funcion, ...args) {
@@ -149,7 +151,7 @@ async function cargar() {
   const todo = listo || await servidor('cargarTodo');
   datos.usuario = todo.usuario;
   Object.assign(datos.cat, { clientes: todo.clientes, localidades: todo.localidades, 'tipos-vehiculo': todo.tiposVehiculo, reclutadores: todo.reclutadores });
-  Object.assign(datos, { vacantes: todo.vacantes, asignaciones: todo.asignaciones, onboarding: todo.onboarding, usuarios: todo.usuarios, etapas: todo.etapas, prospectos: todo.prospectos, bajas: todo.bajas, programas: todo.programas || [] });
+  Object.assign(datos, { vacantes: todo.vacantes, asignaciones: todo.asignaciones, onboarding: todo.onboarding, usuarios: todo.usuarios, etapas: todo.etapas, prospectos: todo.prospectos, bajas: todo.bajas, programas: todo.programas || [], proximos: todo.proximos || [] });
   render();
 }
 
@@ -468,6 +470,60 @@ function resumenMetasTablero() {
     </section>`;
 }
 
+// Tablero: unidades aseguradas que están por empezar a operar
+function panelProximos() {
+  const { cliente, localidad } = datos.filtros;
+  const lista = datos.proximos.filter(p => (!cliente || String(p.cliente_id) === cliente) && (!localidad || String(p.localidad_id) === localidad));
+  return `
+    <section class="panel proximos">
+      <div class="panel-cab">
+        <div>
+          <h2>Próximos ingresos${lista.length ? ` · ${plural(sumar(lista, 'unidades'), 'unidad', 'unidades')}` : ''}</h2>
+          <p class="sub">Unidades aseguradas que están por empezar a operar. Quítalas cuando ya ingresen.</p>
+        </div>
+        <button class="btn sm primario" data-accion="nuevo-proximo">+ Próximo ingreso</button>
+      </div>
+      ${lista.length ? `
+        <div class="tabla-scroll">
+          <table class="tabla compacta">
+            <thead><tr><th>Cliente</th><th>Ciudad</th><th>Vehículo</th><th class="num">Unidades</th><th>Fecha estimada</th><th>Proveedor</th><th>Notas</th><th></th></tr></thead>
+            <tbody>${lista.map(p => `
+              <tr>
+                <td>${esc(p.cliente)}</td>
+                <td><strong>${esc(p.localidad)}</strong></td>
+                <td>${esc(p.tipo_vehiculo)}</td>
+                <td class="num"><strong>${p.unidades}</strong></td>
+                <td>${p.fecha_estimada ? fmt(p.fecha_estimada) : '<span class="tenue">Por definir</span>'}</td>
+                <td>${esc(p.proveedor ?? '')}</td>
+                <td>${esc(p.notas ?? '')}</td>
+                <td class="acciones-fila">
+                  <button class="btn sm" data-accion="ingreso-proximo" data-id="${p.id}" title="Ya ingresó o ya no va a ingresar">Ya ingresó</button>
+                  <button class="icono" data-accion="editar-proximo" data-id="${p.id}" title="Editar">${ICONO.editar}</button>
+                </td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>` : '<p class="vacio">Sin próximos ingresos por ahora.</p>'}
+    </section>`;
+}
+
+function formProximo(p) {
+  abrirFormulario({
+    titulo: p ? `Editar próximo ingreso · ${p.cliente} · ${p.localidad}` : 'Nuevo próximo ingreso',
+    valores: p ?? { unidades: 1 },
+    campos: [
+      { name: 'cliente_id', label: 'Cliente', type: 'select', required: true, opciones: opciones('clientes') },
+      { name: 'localidad_id', label: 'Ciudad', type: 'select', required: true, opciones: opciones('localidades') },
+      { name: 'tipo_vehiculo_id', label: 'Tipo de vehículo', type: 'select', required: true, opciones: opciones('tipos-vehiculo') },
+      { name: 'unidades', label: 'Unidades', type: 'number', min: 1, required: true },
+      { name: 'fecha_estimada', label: 'Fecha estimada de ingreso', type: 'date' },
+      { name: 'proveedor', label: 'Proveedor' },
+      { name: 'notas', label: 'Notas', type: 'textarea' },
+    ],
+    guardar: d => accion('guardarProximo', d, p ? p.id : null),
+    exito: p ? 'Próximo ingreso actualizado' : 'Próximo ingreso agregado',
+  });
+}
+
 function formPrograma(p) {
   abrirFormulario({
     titulo: p ? `Editar meta · ${p.nombre}` : 'Nueva meta oficial',
@@ -521,6 +577,7 @@ function renderTablero(el) {
   el.innerHTML = `
     ${kpis(marcadorTablero(lista))}
     ${resumenMetasTablero()}
+    ${panelProximos()}
     <section class="panel">
       <div class="panel-cab">
         <div>
@@ -588,6 +645,13 @@ function renderTablero(el) {
     if (!b) return;
     const v = datos.vacantes.find(x => x.id === Number(b.dataset.id));
     if (accionMeta(b)) return;
+    if (b.dataset.accion === 'nuevo-proximo') return formProximo();
+    if (b.dataset.accion === 'editar-proximo') return formProximo(datos.proximos.find(p => p.id === Number(b.dataset.id)));
+    if (b.dataset.accion === 'ingreso-proximo') {
+      const p = datos.proximos.find(x => x.id === Number(b.dataset.id));
+      if (!confirm(`¿Quitar de próximos ingresos ${plural(p.unidades, 'unidad', 'unidades')} ${p.tipo_vehiculo} en ${p.cliente} · ${p.localidad}?`)) return;
+      return accion('borrarProximo', p.id).then(() => cargar()).then(() => aviso('Próximo ingreso quitado')).catch(err => aviso(err.message, true));
+    }
     if (b.dataset.accion === 'nueva-vacante') formVacante();
     if (b.dataset.accion === 'editar-proveedor') return formAsignacion(datos.asignaciones.find(a => a.id === Number(b.dataset.id)));
     if (b.dataset.accion === 'asignar-unidad') return formAsignacion(null, { vacanteId: v.id });

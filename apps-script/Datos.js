@@ -38,6 +38,8 @@ const ESQUEMA = {
   // objetivo: unidades de la meta en esa ciudad · base: las que ya teníamos al fijarla.
   // Sin tipo de vehículo, la meta cuenta cualquier vehículo.
   Metas: ['id', 'programa_id', 'localidad_id', 'tipo_vehiculo_id', 'objetivo', 'base', 'creado_en'],
+  // Unidades ya aseguradas que están por empezar a operar
+  ProximosIngresos: ['id', 'cliente_id', 'localidad_id', 'tipo_vehiculo_id', 'unidades', 'fecha_estimada', 'proveedor', 'notas', 'creado_en'],
 };
 
 const LLAVE = { Onboarding: 'asignacion_id' };
