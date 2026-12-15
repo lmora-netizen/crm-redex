@@ -511,4 +511,10 @@ label.btn { display: inline-block; }
 .btn.peligro { color: var(--rojo); border-color: var(--rojo-suave); background: #fff; }
 .btn.peligro:hover { background: var(--rojo-suave); }
 .formulario footer .btn.peligro { margin-right: auto; }
+
+/* Papelera de cada unidad */
+.unidad { grid-template-columns: 28px 1fr auto; }
+.unidad-info { grid-column: 2 / 4; }
+.unidad-borrar { width: 26px; height: 26px; opacity: .55; }
+.unidad:hover .unidad-borrar { opacity: 1; }
 </style>
