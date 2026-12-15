@@ -679,6 +679,7 @@ function verVacante(id) {
         </table>
       </div>
       <footer>
+        <button type="button" class="btn peligro" data-accion="borrar-vacante">Eliminar vacante</button>
         <button type="button" class="btn" data-accion="editar-vacante">Editar vacante</button>
         <button type="button" class="btn primario" data-accion="agregar">+ Asignar proveedor</button>
       </footer>
@@ -690,6 +691,11 @@ function verVacante(id) {
     if (!b) return;
     const a = datos.asignaciones.find(x => x.id === Number(b.dataset.id));
     if (b.dataset.accion === 'editar-vacante') formVacante(v, volver);
+    if (b.dataset.accion === 'borrar-vacante') {
+      eliminar(`/api/vacantes/${v.id}`,
+        `¿Eliminar la vacante ${nombreVacante(v)}? También se eliminarán sus ${plural(v.proveedores, 'proveedor asignado', 'proveedores asignados')}. No se puede deshacer.`,
+        'Vacante eliminada', () => modal.close());
+    }
     if (b.dataset.accion === 'agregar') formAsignacion(null, { vacanteId: id, despues: volver });
     if (b.dataset.accion === 'editar') formAsignacion(a, { despues: volver });
     if (b.dataset.accion === 'borrar') eliminar(`/api/asignaciones/${a.id}`, `¿Quitar a ${a.proveedor} de esta vacante?`, 'Proveedor eliminado', volver);
