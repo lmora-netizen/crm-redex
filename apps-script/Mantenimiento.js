@@ -138,13 +138,16 @@ function pasarAltaAProveedores() {
 // cierres nuevos se cuentan desde este corte. Ejecutarla otra vez el mismo día no cambia nada.
 const CORTE_METAS = {
   programa: 'Mercado Libre SDD',
-  fecha: '2026-12-14',
+  fecha: '2026-12-15',
   pendientes: [
     // [ciudad, tipo de vehículo, unidades pendientes]
     ['SGD1', 'Small Van', 2],
-    ['SMT3', 'Large Van', 3],
-    ['SMT3', 'Small Van', 2],
+    ['SMT3', 'Large Van', 2],
     ['SMT2', 'Large Van', 1],
+  ],
+  // Próximos ingresos que se agregan con el corte: [cliente, ciudad, tipo de vehículo, unidades]
+  proximos: [
+    ['Mercado Libre', 'SMT3', 'Large Van', 1],
   ],
 };
 
@@ -176,7 +179,11 @@ function aplicarCorteMetas() {
     metas.filter(m => !usadas.has(m.id)).forEach(m => actualizar_('Metas', m.id, { base: m.objetivo || 0, creado_en: creado }));
     const pendientes = lista.reduce((t, p) => t + p.n, 0);
     const resumen = `${marca}: ${pendientes} unidades pendientes en ${lista.length} ciudades; ${metas.length - usadas.size} marcadas como cubiertas.`;
-    registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, resumen);
+    const proximos = (CORTE_METAS.proximos || []).map(([cliente, ciudad, tipo, unidades]) => insertar_('ProximosIngresos', {
+      cliente_id: idDe('Clientes', cliente), localidad_id: idDe('Localidades', ciudad), tipo_vehiculo_id: idDe('TiposVehiculo', tipo),
+      unidades, creado_en: creado,
+    })).length;
+    registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, resumen + (proximos ? ` ${proximos} próximo${proximos > 1 ? 's' : ''} ingreso${proximos > 1 ? 's' : ''} agregado${proximos > 1 ? 's' : ''}.` : ''));
     Logger.log(resumen);
     return resumen;
   });
