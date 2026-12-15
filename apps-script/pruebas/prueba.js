@@ -333,6 +333,26 @@ prueba('el corte de metas fija lo pendiente y da por cubierto lo que no aparece'
   assert.equal(app.llamar('aplicarCorteMetas'), 'Ya estaba aplicado');
 });
 
+prueba('quitar a un proveedor en proceso baja el tentativo de su vacante', () => {
+  const t = copia(app.llamar('cargarTodo'));
+  const v = copia(app.llamar('guardarVacante', { cliente_id: t.clientes[0].id, localidad_id: t.localidades[0].id, tipo_vehiculo_id: t.tiposVehiculo[0].id,
+    reclutador_id: t.reclutadores[0].id, cantidad: 3, tentativo: 3 }, null));
+  const base = { vacante_id: v.id, reclutador_id: t.reclutadores[0].id, fecha_disponibilidad: '2026-12-14' };
+  const enProceso = copia(app.llamar('guardarAsignacion', Object.assign({ proveedor: 'Tentativo A', unidades: 2, estado: 'Contactado' }, base), null));
+  const operando = copia(app.llamar('guardarAsignacion', Object.assign({ proveedor: 'Tentativo B', unidades: 1, estado: 'Operando' }, base), null));
+  const tentativo = () => copia(app.llamar('cargarTodo')).vacantes.find(x => x.id === v.id).tentativo;
+  app.llamar('borrarAsignacion', enProceso.id);
+  assert.equal(tentativo(), 1, 'baja las 2 unidades del proveedor en proceso');
+  app.llamar('borrarAsignacion', operando.id);
+  assert.equal(tentativo(), 1, 'un proveedor ya cerrado no estaba en el tentativo');
+
+  // Una acción con recarga regresa el resultado y el tablero en un solo viaje
+  const r = copia(app.llamar('accionYCargar', 'guardarVacante', [Object.assign({}, v, { tentativo: 0 }), v.id]));
+  assert.equal(r.resultado.id, v.id);
+  assert.equal(r.todo.vacantes.find(x => x.id === v.id).tentativo, 0);
+  falla(() => app.llamar('accionYCargar', 'aplicarCorteMetas', []), 'Acción no disponible');
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });

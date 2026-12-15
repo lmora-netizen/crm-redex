@@ -24,6 +24,18 @@ function cargarTodo() {
   };
 }
 
+// Las acciones de la página regresan también el tablero completo: así un cambio es un solo
+// viaje al servidor en lugar de dos (guardar y luego recargar).
+const ACCIONES_ = ['guardarCatalogo', 'borrarCatalogo', 'guardarVacante', 'borrarVacante', 'guardarAsignacion', 'borrarAsignacion',
+  'guardarOnboarding', 'guardarProspecto', 'borrarProspecto', 'guardarUsuario', 'borrarUsuario',
+  'darDeBaja', 'guardarBaja', 'cerrarBaja', 'reabrirBaja', 'guardarPrograma', 'guardarMeta', 'borrarMeta'];
+
+function accionYCargar(nombre, args) {
+  if (ACCIONES_.indexOf(nombre) < 0) throw new Error('Acción no disponible: ' + nombre);
+  const resultado = globalThis[nombre].apply(null, args || []);
+  return { resultado, todo: cargarTodo() };
+}
+
 // --- Catálogos ---
 
 const CATALOGOS_ = {
@@ -242,8 +254,11 @@ function borrarAsignacion(id) {
     borrar_('Onboarding', a.id);
     borrar_('Proveedores', a.id);
     ajustarCerrados_(a.vacante_id, -aporte_(a));
+    // Un proveedor en proceso contaba en el tentativo de cierre de su vacante: al quitarlo, baja
+    const v = cerrada_(a) ? null : buscar_('Vacantes', a.vacante_id);
+    if (v && v.tentativo) actualizar_('Vacantes', v.id, { tentativo: Math.max(0, v.tentativo - a.unidades) });
     registrar_(usuario, 'asignacion_eliminada', { vacante_id: a.vacante_id, asignacion_id: a.id, reclutador_id: a.reclutador_id },
-      `Se quitó al proveedor ${a.proveedor} de ${a.cliente} · ${a.localidad}`);
+      `Se quitó al proveedor ${a.proveedor} de ${a.cliente} · ${a.localidad}${v && v.tentativo ? ` (tentativo ${v.tentativo} → ${Math.max(0, v.tentativo - a.unidades)})` : ''}`);
     return true;
   });
 }
