@@ -53,6 +53,13 @@ const CON_HORA = new Set(['creado_en', 'actualizado_en', 'desde', 'hasta', 'fech
 
 let cache_ = {};
 let columnasRevisadas_ = {};
+// Pestañas y encabezados ya abiertos en esta ejecución (cada llamada a la hoja cuesta tiempo)
+let hojas_ = {};
+let encabezados_ = {};
+
+// Recuerda por unas horas que una pestaña ya tiene todas sus columnas, para no revisarla en cada llamada
+const cacheScript_ = () => (typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null);
+const llaveColumnas_ = nombre => `columnas:${nombre}:${ESQUEMA[nombre].join('|').length}:${ESQUEMA[nombre].length}`;
 
 function libro_() {
   const activo = SpreadsheetApp.getActive();
@@ -68,8 +75,11 @@ const nombrePestana_ = tabla => PREFIJO_PESTANA + tabla;
 
 // Devuelve la pestaña; si no existe la crea con encabezados y formato de texto
 function pestana_(nombre) {
+  if (hojas_[nombre]) return hojas_[nombre];
   const libro = libro_();
   let hoja = libro.getSheetByName(nombrePestana_(nombre));
+  const cache = cacheScript_();
+  if (hoja && !columnasRevisadas_[nombre] && cache && cache.get(llaveColumnas_(nombre))) columnasRevisadas_[nombre] = true;
   if (!hoja) {
     const columnas = ESQUEMA[nombre];
     hoja = libro.insertSheet(nombrePestana_(nombre));
@@ -85,9 +95,20 @@ function pestana_(nombre) {
       hoja.getRange(1, desde, 1, faltan.length).setValues([faltan]).setFontWeight('bold');
       hoja.getRange(1, desde, hoja.getMaxRows(), faltan.length).setNumberFormat('@');
     }
+    if (cache) cache.put(llaveColumnas_(nombre), '1', 21600);
   }
   columnasRevisadas_[nombre] = true;
+  hojas_[nombre] = hoja;
   return hoja;
+}
+
+// Encabezados de la pestaña, leídos una sola vez por ejecución
+function encabezadosDe_(nombre) {
+  if (!encabezados_[nombre]) {
+    const hoja = pestana_(nombre);
+    encabezados_[nombre] = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0].map(String);
+  }
+  return encabezados_[nombre];
 }
 
 function aTexto_(valor, columna) {
@@ -101,6 +122,7 @@ function leer_(nombre) {
   if (cache_[nombre]) return cache_[nombre];
   const valores = pestana_(nombre).getDataRange().getValues();
   const encabezados = valores[0].map(String);
+  encabezados_[nombre] = encabezados;
   const filas = valores.slice(1)
     .filter(fila => fila.some(v => v !== '' && v !== null))
     .map(fila => {
@@ -125,7 +147,7 @@ function limpiarCache_() {
 function filaDe_(nombre, id) {
   const llave = LLAVE[nombre] || 'id';
   const hoja = pestana_(nombre);
-  const encabezados = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0].map(String);
+  const encabezados = encabezadosDe_(nombre);
   const col = encabezados.indexOf(llave);
   const ultima = hoja.getLastRow();
   if (ultima < 2) return { hoja, encabezados, fila: -1 };
@@ -139,12 +161,20 @@ const valorCelda_ = v => (v === null || v === undefined ? '' : v);
 function insertar_(nombre, obj) {
   const llave = LLAVE[nombre] || 'id';
   const registro = Object.assign({}, obj);
-  if (llave === 'id') registro.id = leer_(nombre).reduce((max, r) => Math.max(max, r.id || 0), 0) + 1;
   const hoja = pestana_(nombre);
-  const encabezados = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0].map(String);
+  const encabezados = encabezadosDe_(nombre);
+  if (llave === 'id') registro.id = siguienteId_(nombre, hoja, encabezados);
   hoja.appendRow(encabezados.map(c => valorCelda_(registro[c])));
   delete cache_[nombre];
   return registro[llave];
+}
+
+function siguienteId_(nombre, hoja, encabezados) {
+  if (cache_[nombre]) return cache_[nombre].reduce((max, r) => Math.max(max, r.id || 0), 0) + 1;
+  const ultima = hoja.getLastRow();
+  if (ultima < 2) return 1;
+  const ids = hoja.getRange(2, encabezados.indexOf('id') + 1, ultima - 1, 1).getValues();
+  return ids.reduce((max, f) => Math.max(max, Number(f[0]) || 0), 0) + 1;
 }
 
 function actualizar_(nombre, id, cambios) {

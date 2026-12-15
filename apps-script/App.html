@@ -105,13 +105,26 @@ function servidor(funcion, ...args) {
   });
 }
 
+// Acciones que cambian datos: el servidor regresa de una vez el tablero actualizado y
+// cargar() lo usa sin volver a pedirlo
+const ACCIONES = ['guardarCatalogo', 'borrarCatalogo', 'guardarVacante', 'borrarVacante', 'guardarAsignacion', 'borrarAsignacion',
+  'guardarOnboarding', 'guardarProspecto', 'borrarProspecto', 'guardarUsuario', 'borrarUsuario',
+  'darDeBaja', 'guardarBaja', 'cerrarBaja', 'reabrirBaja', 'guardarPrograma', 'guardarMeta', 'borrarMeta'];
+let todoListo = null;
+
+async function accion(funcion, ...args) {
+  const r = await servidor('accionYCargar', funcion, args);
+  todoListo = { todo: r.todo, en: Date.now() };
+  return r.resultado;
+}
+
 async function api(metodo, url, cuerpo) {
   const peticion = `${metodo} ${url}`;
   for (const [patron, armar] of RUTAS) {
     const m = peticion.match(patron);
     if (m) {
       const [funcion, ...args] = armar(m, cuerpo);
-      return servidor(funcion, ...args);
+      return ACCIONES.includes(funcion) ? accion(funcion, ...args) : servidor(funcion, ...args);
     }
   }
   throw new Error(`Acción no disponible: ${peticion}`);
@@ -131,7 +144,9 @@ function aviso(mensaje, error = false) {
 const esAdmin = () => datos.usuario?.rol === 'admin';
 
 async function cargar() {
-  const todo = await servidor('cargarTodo');
+  const listo = todoListo && Date.now() - todoListo.en < 15000 ? todoListo.todo : null;
+  todoListo = null;
+  const todo = listo || await servidor('cargarTodo');
   datos.usuario = todo.usuario;
   Object.assign(datos.cat, { clientes: todo.clientes, localidades: todo.localidades, 'tipos-vehiculo': todo.tiposVehiculo, reclutadores: todo.reclutadores });
   Object.assign(datos, { vacantes: todo.vacantes, asignaciones: todo.asignaciones, onboarding: todo.onboarding, usuarios: todo.usuarios, etapas: todo.etapas, prospectos: todo.prospectos, bajas: todo.bajas, programas: todo.programas || [] });
@@ -462,7 +477,7 @@ function formPrograma(p) {
       { name: 'cliente_id', label: 'Cliente', type: 'select', required: true, opciones: opciones('clientes') },
       { name: 'meta_total', label: 'Meta total (opcional: vacía = suma de las ciudades)', type: 'number', min: 0 },
     ],
-    guardar: d => servidor('guardarPrograma', d, p ? p.id : null),
+    guardar: d => accion('guardarPrograma', d, p ? p.id : null),
     exito: 'Meta oficial guardada',
   });
 }
@@ -477,7 +492,7 @@ function formMeta(p, m) {
       { name: 'objetivo', label: 'Meta (unidades)', type: 'number', min: 1, required: true },
       { name: 'base', label: 'Ya llevamos (al fijar la meta)', type: 'number', min: 0 },
     ],
-    guardar: d => servidor('guardarMeta', Object.assign({}, d, { programa_id: p.id }), m ? m.id : null),
+    guardar: d => accion('guardarMeta', Object.assign({}, d, { programa_id: p.id }), m ? m.id : null),
     exito: 'Meta guardada',
   });
 }
@@ -493,7 +508,7 @@ function accionMeta(b) {
   else if (a === 'ver-meta') document.getElementById(`meta-${b.dataset.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   else if (a === 'borrar-meta') {
     if (confirm('¿Eliminar esta ciudad de la meta? Sus unidades pendientes dejarán de contar.')) {
-      servidor('borrarMeta', Number(b.dataset.id)).then(() => cargar()).then(() => aviso('Meta eliminada')).catch(err => aviso(err.message, true));
+      accion('borrarMeta', Number(b.dataset.id)).then(() => cargar()).then(() => aviso('Meta eliminada')).catch(err => aviso(err.message, true));
     }
   } else return false;
   return true;
@@ -1384,7 +1399,7 @@ function formBaja(o, b) {
       { name: 'facturacion_pendiente', label: 'Facturación pendiente ($)', type: 'number', min: 0, step: '0.01' },
       { name: 'detalle', label: 'Detalle: qué detonó la baja (obligatorio si el motivo es «Otro»)', type: 'textarea', ancho: true },
     ],
-    guardar: d => b ? servidor('guardarBaja', b.id, d) : servidor('darDeBaja', o.asignacion_id, d),
+    guardar: d => b ? accion('guardarBaja', b.id, d) : accion('darDeBaja', o.asignacion_id, d),
     exito: b ? 'Baja actualizada' : `${o.proveedor} pasó a Bajas y sus unidades se liberaron en la vacante`,
   });
 }
@@ -1398,7 +1413,7 @@ function formCierreBaja(b) {
       { name: 'facturacion_pendiente', label: 'Facturación pendiente final ($)', type: 'number', min: 0, step: '0.01' },
       { name: 'nota_cierre', label: 'Nota', type: 'textarea', ancho: true },
     ],
-    guardar: d => servidor('cerrarBaja', b.id, d),
+    guardar: d => accion('cerrarBaja', b.id, d),
     exito: `Baja de ${b.proveedor} cerrada`,
   });
 }
@@ -1510,7 +1525,7 @@ function renderBajas(el) {
     if (b.dataset.accion === 'cerrar-baja') formCierreBaja(baja);
     if (b.dataset.accion === 'editar-baja') formBaja(null, baja);
     if (b.dataset.accion === 'reabrir-baja') {
-      servidor('reabrirBaja', baja.id).then(() => cargar()).then(() => aviso(`Baja de ${baja.proveedor} reabierta`)).catch(err => aviso(err.message, true));
+      accion('reabrirBaja', baja.id).then(() => cargar()).then(() => aviso(`Baja de ${baja.proveedor} reabierta`)).catch(err => aviso(err.message, true));
     }
   };
 }
