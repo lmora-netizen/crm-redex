@@ -216,13 +216,14 @@ prueba('los tipos de vehículo duplicados se unifican sin perder vacantes', () =
 });
 
 prueba('metas oficiales: cuentan cierres de cualquier reclutador y solo del cliente', () => {
-  assert.match(app.llamar('cargarMetasOficiales'), /Metas cargadas: Mercado Libre SDD, Estafeta, Coppel, Walmart/);
+  assert.match(app.llamar('cargarMetasOficiales'), /Metas cargadas: Mercado Libre Spot, Mercado Libre SDD, Estafeta, Coppel, Walmart/);
   assert.match(app.llamar('cargarMetasOficiales'), /ya existían/);
   let t = copia(app.llamar('cargarTodo'));
   const resumen = n => { const x = copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === n); return [x.meta_total, x.cubiertos, x.pendientes]; };
   assert.deepEqual(resumen('Estafeta'), [11, 7, 4], 'MXT lleva 2 de 1: el excedente no cuenta en el total');
   assert.deepEqual(resumen('Coppel'), [13, 2, 11]);
   assert.deepEqual(resumen('Walmart'), [3, 3, 0]);
+  assert.deepEqual(resumen('Mercado Libre Spot'), [20, 0, 20]);
   let p = t.programas.find(q => q.nombre === 'Mercado Libre SDD');
   assert.deepEqual([p.meta_total, p.pendientes, p.cubiertos, p.metas.length], [71, 11, 60, 6]);
 
@@ -362,6 +363,16 @@ prueba('quitar a un proveedor en proceso baja el tentativo de su vacante', () =>
   assert.equal(r.resultado.id, v.id);
   assert.equal(r.todo.vacantes.find(x => x.id === v.id).tentativo, 0);
   falla(() => app.llamar('accionYCargar', 'aplicarCorteMetas', []), 'Acción no disponible');
+});
+
+prueba('cargarPendientesCoordinacion crea la vacante de Trupper una sola vez', () => {
+  assert.match(app.llamar('cargarPendientesCoordinacion'), /Vacantes creadas: Trupper · Por definir · 53" \(1 u\.\)/);
+  assert.match(app.llamar('cargarPendientesCoordinacion'), /Las vacantes ya existían/);
+  const t = copia(app.llamar('cargarTodo'));
+  const v = t.vacantes.filter(x => x.cliente === 'Trupper');
+  assert.deepEqual(v.map(x => [x.localidad, x.tipo_vehiculo, x.cantidad]), [['Por definir', '53"', 1]]);
+  const spot = t.programas.find(p => p.nombre === 'Mercado Libre Spot');
+  assert.deepEqual([spot.meta_total, spot.metas[0].localidad, spot.metas[0].tipo_vehiculo], [20, 'STR1', 'Cualquiera']);
 });
 
 prueba('la migración no se repite sobre una hoja con datos', () => {

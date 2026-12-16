@@ -59,6 +59,8 @@ function unificarTiposVehiculo() {
 // Sin tipo de vehículo cuenta cualquiera. Una ciudad con varios nombres en el catálogo se
 // escribe como lista (se usa el primero que exista). Los programas que ya existen no se tocan.
 const METAS_OFICIALES = [
+  // Spot: 20 vehículos en Torreón (STR1), de cualquier tipo
+  { nombre: 'Mercado Libre Spot', cliente: 'Mercado Libre', metas: [['STR1', null, 20, 0]] },
   { nombre: 'Mercado Libre SDD', cliente: 'Mercado Libre', meta_total: 71, metas: [
     ['SGD1', 'Small Van', 4, 0], ['SGD1', 'Large Van', 1, 0],
     ['SMT3', 'Small Van', 1, 0], ['SMT3', 'Large Van', 3, 0],
@@ -79,6 +81,12 @@ const METAS_OFICIALES = [
 function cargarMetasOficiales() {
   return conCandado_(() => {
     requerirAdmin_(usuarioActual_());
+    return cargarMetasOficiales_();
+  });
+}
+
+function cargarMetasOficiales_() {
+  {
     // Busca por nombre (el primero de la lista que exista); si ninguno existe, crea el primero
     const idDe = (tabla, nombres) => {
       const lista = [].concat(nombres), filas = leer_(tabla);
@@ -102,6 +110,37 @@ function cargarMetasOficiales() {
     });
     const resumen = hechos.length ? `Metas cargadas: ${hechos.join(', ')}` : 'Todas las metas ya existían; no se cambió nada.';
     if (hechos.length) registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, resumen);
+    Logger.log(resumen);
+    return resumen;
+  }
+}
+
+// Vacantes que pide coordinación. Una vacante igual (cliente, ciudad y tipo) no se duplica.
+const VACANTES_NUEVAS = [
+  // [cliente, ciudad, tipo de vehículo, unidades, esquema]
+  ['Trupper', 'Por definir', '53"', 1, ''],
+];
+
+// Crea las vacantes de VACANTES_NUEVAS y las metas oficiales que falten (Mercado Libre Spot).
+// Se puede ejecutar varias veces sin duplicar nada.
+function cargarPendientesCoordinacion() {
+  return conCandado_(() => {
+    const usuario = usuarioActual_();
+    requerirAdmin_(usuario);
+    const idDe = (tabla, nombre) => {
+      const r = leer_(tabla).find(x => String(x.nombre).trim().toLowerCase() === nombre.toLowerCase());
+      return r ? r.id : insertar_(tabla, { nombre });
+    };
+    const creadas = [];
+    VACANTES_NUEVAS.forEach(([cliente, ciudad, tipo, cantidad, esquema]) => {
+      const v = { cliente_id: idDe('Clientes', cliente), localidad_id: idDe('Localidades', ciudad), tipo_vehiculo_id: idDe('TiposVehiculo', tipo) };
+      if (leer_('Vacantes').some(x => x.cliente_id === v.cliente_id && x.localidad_id === v.localidad_id && x.tipo_vehiculo_id === v.tipo_vehiculo_id)) return;
+      insertar_('Vacantes', Object.assign(v, { cantidad, esquema, tentativo: 0, cerrados: 0, inicio_inmediato: 1, creado_en: ahora_() }));
+      creadas.push(`${cliente} · ${ciudad} · ${tipo} (${cantidad} u.)`);
+    });
+    if (creadas.length) registrar_(usuario, 'vacante_creada', {}, `Nueva vacante: ${creadas.join(', ')}`);
+    const metas = cargarMetasOficiales_();
+    const resumen = `${creadas.length ? `Vacantes creadas: ${creadas.join(', ')}.` : 'Las vacantes ya existían.'} ${metas}`;
     Logger.log(resumen);
     return resumen;
   });
