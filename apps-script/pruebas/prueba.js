@@ -329,16 +329,16 @@ prueba('el corte de metas fija lo pendiente y da por cubierto lo que no aparece'
   const p = copia(app.llamar('cargarTodo')).programas.find(q => q.nombre === 'Mercado Libre SDD');
   assert.deepEqual([p.meta_total, p.cubiertos + p.pendientes, p.pendiente_inicial], [71, 71, 5]);
   const fila = (ciudad, tipo) => p.metas.find(m => m.localidad === ciudad && m.tipo_vehiculo === tipo);
-  assert.deepEqual([fila('SGD1', 'Small Van'), fila('SMT3', 'Large Van'), fila('SMT2', 'Large Van')].map(m => [m.objetivo, m.base]), [[2, 0], [2, 0], [1, 0]]);
-  assert.deepEqual([fila('SGD1', 'Large Van').pendiente, fila('SGD3', 'Large Van').pendiente, fila('SMT3', 'Small Van').pendiente], [0, 0, 0]);
+  assert.deepEqual([fila('SGD3', 'Large Van'), fila('SMT3', 'Large Van'), fila('SGD1', 'Small Van')].map(m => [m.objetivo, m.base]), [[1, 0], [3, 0], [1, 0]]);
+  assert.deepEqual([fila('SGD1', 'Large Van').pendiente, fila('SMT2', 'Large Van').pendiente, fila('SMT3', 'Small Van').pendiente], [0, 0, 0]);
   assert.equal(app.llamar('aplicarCorteMetas'), 'Ya estaba aplicado');
 
-  // El corte agrega el próximo ingreso de SMT3 una sola vez
-  let prox = copia(app.llamar('cargarTodo')).proximos;
-  assert.deepEqual(prox.map(x => [x.cliente, x.localidad, x.tipo_vehiculo, x.unidades]), [['Mercado Libre', 'SMT3', 'Large Van', 1]]);
+  // Próximos ingresos: se agregan, se ordenan por fecha y se quitan
   const t = copia(app.llamar('cargarTodo'));
+  assert.equal(t.proximos.length, 0, 'este corte no agrega próximos ingresos');
+  app.llamar('guardarProximo', { cliente_id: t.clientes[0].id, localidad_id: t.localidades[0].id, tipo_vehiculo_id: t.tiposVehiculo[0].id, unidades: 1 }, null);
   const nuevo = copia(app.llamar('guardarProximo', { cliente_id: t.clientes[0].id, localidad_id: t.localidades[0].id, tipo_vehiculo_id: t.tiposVehiculo[0].id, unidades: 2, fecha_estimada: '2026-12-20' }, null));
-  prox = copia(app.llamar('cargarTodo')).proximos;
+  const prox = copia(app.llamar('cargarTodo')).proximos;
   assert.equal(prox[0].id, nuevo.id, 'los que tienen fecha van primero');
   app.llamar('borrarProximo', nuevo.id);
   assert.equal(copia(app.llamar('cargarTodo')).proximos.length, 1);

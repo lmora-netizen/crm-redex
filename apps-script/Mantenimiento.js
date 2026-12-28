@@ -177,17 +177,15 @@ function pasarAltaAProveedores() {
 // cierres nuevos se cuentan desde este corte. Ejecutarla otra vez el mismo día no cambia nada.
 const CORTE_METAS = {
   programa: 'Mercado Libre SDD',
-  fecha: '2026-12-15',
+  fecha: '2026-12-28',
   pendientes: [
     // [ciudad, tipo de vehículo, unidades pendientes]
-    ['SGD1', 'Small Van', 2],
-    ['SMT3', 'Large Van', 2],
-    ['SMT2', 'Large Van', 1],
+    ['SGD3', 'Large Van', 1],
+    ['SMT3', 'Large Van', 3],
+    ['SGD1', 'Small Van', 1],
   ],
   // Próximos ingresos que se agregan con el corte: [cliente, ciudad, tipo de vehículo, unidades]
-  proximos: [
-    ['Mercado Libre', 'SMT3', 'Large Van', 1],
-  ],
+  proximos: [],
 };
 
 function aplicarCorteMetas() {
