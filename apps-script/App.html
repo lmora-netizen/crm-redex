@@ -470,6 +470,38 @@ function resumenMetasTablero() {
     </section>`;
 }
 
+// Tablero: lo que no se está colocando en Mercado Libre, tomado de sus metas oficiales
+function panelNoShow() {
+  const { cliente, localidad } = datos.filtros;
+  const programas = datos.programas.filter(p => /^mercado libre$/i.test(p.cliente) && (!cliente || String(p.cliente_id) === cliente));
+  if (!programas.length) return '';
+  const filas = programas.flatMap(p => p.metas
+    .filter(m => m.pendiente && (!localidad || String(m.localidad_id) === localidad))
+    .map(m => ({ ...m, programa: p.nombre })));
+  return `
+    <section class="panel noshow">
+      <div class="panel-cab">
+        <div>
+          <h2>Soft No Show · Mercado Libre${filas.length ? ` · ${plural(sumar(filas, 'pendiente'), 'unidad', 'unidades')}` : ''}</h2>
+          <p class="sub">Unidades que no estamos colocando. Sale de las metas oficiales y baja sola con cada cierre.</p>
+        </div>
+      </div>
+      ${filas.length ? `
+        <div class="tabla-scroll">
+          <table class="tabla compacta">
+            <thead><tr><th>Meta</th><th>Ciudad</th><th>Vehículo</th><th class="num">Sin colocar</th></tr></thead>
+            <tbody>${filas.map(m => `
+              <tr>
+                <td>${esc(m.programa)}</td>
+                <td><strong>${esc(m.localidad)}</strong></td>
+                <td>${esc(m.tipo_vehiculo)}</td>
+                <td class="num"><strong class="txt-alerta">${m.pendiente}</strong></td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>` : '<p class="vacio">Todo colocado: no hay unidades pendientes.</p>'}
+    </section>`;
+}
+
 // Tablero: unidades aseguradas que están por empezar a operar
 function panelProximos() {
   const { cliente, localidad } = datos.filtros;
@@ -577,6 +609,7 @@ function renderTablero(el) {
   el.innerHTML = `
     ${kpis(marcadorTablero(lista))}
     ${resumenMetasTablero()}
+    ${panelNoShow()}
     ${panelProximos()}
     <section class="panel">
       <div class="panel-cab">
