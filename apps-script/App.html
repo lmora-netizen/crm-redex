@@ -470,13 +470,12 @@ function resumenMetasTablero() {
     </section>`;
 }
 
-// Tablero: lo que no se está colocando en Mercado Libre, tomado de sus metas oficiales
+// Indicadores: lo que no se está colocando en Mercado Libre, tomado de sus metas oficiales
 function panelNoShow() {
-  const { cliente, localidad } = datos.filtros;
-  const programas = datos.programas.filter(p => /^mercado libre$/i.test(p.cliente) && (!cliente || String(p.cliente_id) === cliente));
+  const programas = datos.programas.filter(p => /^mercado libre$/i.test(p.cliente));
   if (!programas.length) return '';
   const filas = programas.flatMap(p => p.metas
-    .filter(m => m.pendiente && (!localidad || String(m.localidad_id) === localidad))
+    .filter(m => m.pendiente)
     .map(m => ({ ...m, programa: p.nombre })));
   return `
     <section class="panel noshow">
@@ -609,7 +608,6 @@ function renderTablero(el) {
   el.innerHTML = `
     ${kpis(marcadorTablero(lista))}
     ${resumenMetasTablero()}
-    ${panelNoShow()}
     ${panelProximos()}
     <section class="panel">
       <div class="panel-cab">
@@ -859,7 +857,8 @@ function renderIndicadores(el) {
           ${barraMeta(p.avance)}
           <span class="meta-tarjeta-pie">${p.pendientes ? `<b class="txt-alerta">${p.pendientes}</b> pendientes` : '<b class="txt-ok">Meta cubierta</b>'} · ${p.avance}%</span>
         </button>`).join('')}</div>
-      ${programas.map(panelMeta).join('')}` : '<section class="panel"><p class="vacio">Todavía no hay metas oficiales.</p></section>'}`;
+      ${programas.map(panelMeta).join('')}` : '<section class="panel"><p class="vacio">Todavía no hay metas oficiales.</p></section>'}
+    ${panelNoShow()}`;
 
   el.onchange = null;
   el.onclick = e => { const b = e.target.closest('[data-accion]'); if (b) accionMeta(b); };
