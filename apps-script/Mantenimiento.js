@@ -225,3 +225,53 @@ function aplicarCorteMetas() {
     return resumen;
   });
 }
+
+// Cambios sueltos a las metas de varios clientes. Cada fila deja la meta de esa ciudad con
+// el objetivo y lo cubierto indicados, y crea la ciudad o el tipo si faltan en el catálogo.
+// Para otro ajuste, cambia la fecha y la lista.
+const AJUSTE_METAS = {
+  fecha: '2026-12-29',
+  metas: [
+    // [programa, ciudad (o nombres posibles; se crea el primero), tipo de vehículo, objetivo, cubiertas]
+    ['Walmart', 'Mérida', '3.5 TON', 1, 1],
+    ['Coppel', 'Monterrey', '', 1, 1],
+    ['Coppel', ['Gómez Palacio', 'Gómez Palacios'], '', 2, 2],
+    ['Mercado Libre Spot', 'STR1', '', 2, 2],
+  ],
+};
+
+function aplicarAjusteMetas() {
+  return conCandado_(() => {
+    requerirAdmin_(usuarioActual_());
+    const marca = `Ajuste de metas del ${AJUSTE_METAS.fecha}`;
+    if (leer_('Bitacora').some(b => b.tipo === 'meta' && String(b.descripcion).startsWith(marca))) {
+      Logger.log('Este ajuste ya estaba aplicado; no se cambió nada.');
+      return 'Ya estaba aplicado';
+    }
+    const programas = {};
+    AJUSTE_METAS.metas.forEach(([nombre]) => {
+      programas[nombre] = leer_('Programas').find(p => p.nombre === nombre);
+      if (!programas[nombre]) throw new Error(`No existe el programa «${nombre}».`);
+    });
+    // Compara sin acentos ni mayúsculas para no duplicar una ciudad ya capturada
+    const simple = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const idDe = (tabla, nombres) => {
+      const lista = [].concat(nombres);
+      const r = leer_(tabla).find(x => lista.some(n => simple(n) === simple(x.nombre)));
+      return r ? r.id : insertar_(tabla, { nombre: lista[0] });
+    };
+    const creado = ahora_();
+    const hechos = AJUSTE_METAS.metas.map(([nombre, ciudad, tipo, objetivo, base]) => {
+      const programa_id = programas[nombre].id, localidad_id = idDe('Localidades', ciudad);
+      const tipo_vehiculo_id = tipo ? idDe('TiposVehiculo', tipo) : '';
+      const m = leer_('Metas').find(x => x.programa_id === programa_id && x.localidad_id === localidad_id && (x.tipo_vehiculo_id || '') === tipo_vehiculo_id);
+      if (m) actualizar_('Metas', m.id, { objetivo, base, creado_en: creado });
+      else insertar_('Metas', { programa_id, localidad_id, tipo_vehiculo_id, objetivo, base, creado_en: creado });
+      return `${nombre} ${[].concat(ciudad)[0]} ${base} de ${objetivo}`;
+    });
+    const resumen = `${marca}: ${hechos.join(', ')}.`;
+    registrar_({ nombre: 'Mantenimiento' }, 'meta', {}, resumen);
+    Logger.log(resumen);
+    return resumen;
+  });
+}

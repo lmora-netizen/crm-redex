@@ -375,6 +375,23 @@ prueba('cargarPendientesCoordinacion crea la vacante de Trupper una sola vez', (
   assert.deepEqual([spot.meta_total, spot.metas[0].localidad, spot.metas[0].tipo_vehiculo], [20, 'STR1', 'Cualquiera']);
 });
 
+prueba('el ajuste de metas crea las ciudades que faltan y deja Spot en 2 de 2', () => {
+  const antes = copia(app.llamar('cargarTodo'));
+  assert.match(app.llamar('aplicarAjusteMetas'), /Walmart Mérida 1 de 1, Coppel Monterrey 1 de 1, Coppel Gómez Palacio 2 de 2, Mercado Libre Spot STR1 2 de 2/);
+  assert.equal(app.llamar('aplicarAjusteMetas'), 'Ya estaba aplicado');
+  const t = copia(app.llamar('cargarTodo'));
+  const de = (lista, n) => lista.programas.find(p => p.nombre === n);
+  const fila = (n, ciudad) => { const m = de(t, n).metas.find(x => x.localidad === ciudad); return [m.tipo_vehiculo, m.objetivo, m.cubiertas, m.pendiente]; };
+  assert.deepEqual(fila('Walmart', 'Mérida'), ['3.5 TON', 1, 1, 0]);
+  assert.deepEqual(fila('Coppel', 'Monterrey'), ['Cualquiera', 1, 1, 0]);
+  assert.deepEqual(fila('Coppel', 'Gómez Palacio'), ['Cualquiera', 2, 2, 0]);
+  const spot = de(t, 'Mercado Libre Spot');
+  assert.deepEqual([spot.meta_total, spot.cubiertos, spot.pendientes, spot.metas.length], [2, 2, 0, 1]);
+  assert.equal(de(t, 'Coppel').pendientes, de(antes, 'Coppel').pendientes, 'lo demás de Coppel no cambia');
+  assert.equal(t.localidades.filter(l => l.nombre === 'Monterrey').length, 1);
+  assert.equal(t.tiposVehiculo.filter(x => x.nombre === '3.5 TON').length, 1);
+});
+
 prueba('la migración no se repite sobre una hoja con datos', () => {
   falla(() => app.llamar('migrarDatosIniciales'), 'ya tiene datos');
 });
